@@ -18,6 +18,7 @@
 #include "lattice.hpp"
 #include "worm.Element.hpp"
 #include "model.hpp"
+#include "random_streams.hpp"
 #include <alps/mc/mcbase.hpp>
 #include <alps/hdf5/archive.hpp>
 #include <alps/hdf5/vector.hpp>

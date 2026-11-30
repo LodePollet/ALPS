@@ -39,6 +39,11 @@ Pollet alone. Changes made for ALPS:
   site the head lands on). The two differ only with open boundaries or mixed
   coordination; there soft-core bosons were biased (5 % in the kinetic
   energy of an open four-site chain), periodic lattices were not affected.
+- Per-rank random streams (`random_streams.hpp`): MPI rank k was seeded with
+  `seed + k`, so it repeated the serial run with `seed + k`, and jobs with
+  consecutive seeds shared their random numbers. Rank k > 0 now seeds the
+  Mersenne twister from a `std::seed_seq` of (`seed`, k); rank 0 and serial
+  runs are unchanged.
 
 ## Building
 
@@ -153,10 +158,11 @@ the stiffness of the Bose-Hubbard model both ways.
 hand-written lattices: the same bonds, the same winding increment of every
 hop, neighbor tables that agree from both ends of a bond, and the same
 relative numbering. `test/input_test.cpp` checks the pyalps input and the
-ALPS parameter names. `test/open_chain_test.cpp` runs a soft-core
+ALPS parameter names, `test/random_streams_test.cpp` the random streams of
+the MPI ranks. `test/open_chain_test.cpp` runs a soft-core
 Bose-Hubbard chain with open boundaries for about 20 s and compares its
 energies and particle number with exact diagonalization; sites with fewer
-neighbors are where the `DELETEKINK` fix matters. All three are registered
+neighbors are where the `DELETEKINK` fix matters. All four are registered
 with CTest when `ALPS_BUILD_TESTING=ON`:
 
 ```sh

@@ -102,7 +102,7 @@ worm::worm(parameters_type const & parameters, std::size_t seed_offset) : alps::
     , nbtime(zcmax+1)
     , dtime(zcmax+1)
     , nbval(zcmax)
-    , MyGenerator(std::size_t(parameters["seed"]) + seed_offset)
+    , MyGenerator(pimc_worm_rng::generator(std::size_t(parameters["seed"]), seed_offset))  // seed_offset: the MPI rank
 {
 
   //set dtol
