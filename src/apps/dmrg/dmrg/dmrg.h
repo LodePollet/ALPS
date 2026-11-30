@@ -30,7 +30,6 @@
 
 #include <boost/tokenizer.hpp>
 #include <boost/algorithm/string/replace.hpp>
-#include <boost/archive/tmpdir.hpp>
 #include <boost/foreach.hpp>
 
 #include <optional>
@@ -142,8 +141,22 @@ private:
   dmrg_checkpoint::Cache checkpoint;
   bool in_sweeps = false;
 
+  // MEASURE_CORRELATIONS: for each value, the factor of each measured term
+  // that adds up to it
+  std::vector<std::vector<value_type> > correlation_terms;
+
   // SAVE_MPS: final state as tensors [left bond][local state][right bond]
   bool save_mps;
+
+  // SCRATCH_IN_MEMORY: scratch files in memory instead of on disk; they are
+  // checkpointed only on SIGTERM, SIGINT, SIGQUIT, SIGUSR1 or SIGUSR2
+  bool use_vdisk;
+  // KEEP_CHECKPOINT: keep the checkpoint after a successful run, to continue it
+  bool keep_checkpoint;
+  // the last regular sweep iteration, for KEEP_CHECKPOINT with SCRATCH_IN_MEMORY
+  bool have_position = false;
+  dmrg_checkpoint::Position last_position;
+  std::string last_note;
   std::vector<std::vector<value_type> > mps_tensors;
   std::vector<std::vector<std::size_t> > mps_shapes;
 
@@ -172,6 +185,7 @@ handler(dmtk::System<value_type>& S, size_t signal_id, void *data)
 template<class value_type>
 void DMRGTask<value_type>::checkpoint_iteration(const dmtk::System<value_type >& S)
 {
+  checkpoint.iteration_done();
   // warmup and the final sweep are redone after a failure
   if (!in_sweeps || S.in_warmup() || !checkpoint.active())
     return;
@@ -179,6 +193,17 @@ void DMRGTask<value_type>::checkpoint_iteration(const dmtk::System<value_type >&
   std::ostringstream note;
   note << "sweep " << at.sweep << "/" << num_sweeps << ", "
        << (at.dir == dmtk::LEFT2RIGHT ? "left-to-right" : "right-to-left") << " iteration " << at.iter;
+  last_position = at;
+  last_note = note.str();
+  have_position = true;
+  // in-memory files reach the checkpoint only when a signal asks for it
+  if (use_vdisk) {
+    if (!checkpoint.checkpoint_requested())
+      return;
+    std::size_t n = S.dump_vdisk();
+    std::cout << "ALPS DMRG: writing " << n << " changed in-memory files to the checkpoint after "
+              << note.str() << std::endl;
+  }
   checkpoint.commit(dmrg_checkpoint::write_progress(at, note.str(), iteration_measurements));
 }
 
@@ -233,6 +258,12 @@ void DMRGTask<value_type>::define_parameters(alps::params& parameters)
   if (parameters.supplied("TEMP_DIRECTORY"))
     parameters.define<std::string>("TEMP_DIRECTORY", "directory for scratch files");
   // a run given TEMP_DIRECTORY keeps its files there, as before checkpoints
+  parameters.define<bool>("SCRATCH_IN_MEMORY", false,
+                          "keep the block, density-matrix and wave-function files in memory instead of on disk; with checkpoints, they are written to the checkpoint only when a signal asks for one");
+  parameters.define<bool>("KEEP_CHECKPOINT", false,
+                          "keep the checkpoint after a successful run, to continue it with RESUME=1 and a larger SWEEPS");
+  parameters.define<bool>("RESUME", false,
+                          "resume from the checkpoint of an earlier run of this task");
   parameters.define<bool>("CHECKPOINT", !parameters.supplied("TEMP_DIRECTORY"),
                           "keep the files of a failed run next to the task files to resume from");
 }
@@ -269,6 +300,16 @@ void DMRGTask<value_type>::init()
   verbose = settings["VERBOSE"].as<int>();
   save_mps = settings["SAVE_MPS"].as<bool>();
   checkpoint.configure(settings);
+  if (checkpoint.resume()) {
+    if (!checkpoint.enabled())
+      boost::throw_exception(std::invalid_argument("RESUME=1 needs checkpoints, which CHECKPOINT=0 or TEMP_DIRECTORY turn off"));
+    if (start_sweep != 0)
+      boost::throw_exception(std::invalid_argument("RESUME and START_SWEEP cannot be used together"));
+  }
+  use_vdisk = settings["SCRATCH_IN_MEMORY"].as<bool>();
+  keep_checkpoint = settings["KEEP_CHECKPOINT"].as<bool>();
+  if (keep_checkpoint && !checkpoint.enabled())
+    boost::throw_exception(std::invalid_argument("KEEP_CHECKPOINT=1 needs checkpoints, which CHECKPOINT=0 or TEMP_DIRECTORY turn off"));
 
   // read number of states
   nwarmup = settings["NUM_WARMUP_STATES"].as<int>();
@@ -336,6 +377,25 @@ std::string simplify_name(const SiteOp &op)
   std::string arg = "("+op.site()+")";
   boost::algorithm::replace_all(term,arg,"");
   return term;
+}
+
+// Removes the terms that change a conserved quantum number. Their expectation
+// value is 0, and an additive dmtk operator, which takes one dqn for all its
+// terms, gives a wrong value for the others when it lies in a block of
+// several sites.
+template <class value_type>
+void drop_qn_changing_terms(dmtk::Hami<value_type>& h)
+{
+  dmtk::Hami<value_type> kept(h);
+  kept.clear();
+  for (std::size_t k = 0; k < h.size(); ++k) {
+    dmtk::QN dqn;
+    for (std::size_t i = 0; i < h[k].size(); ++i)
+      dqn += h[k][i].dqn;
+    if (dqn == dmtk::QN())
+      kept += h[k];
+  }
+  h = kept;
 }
 
 template<class value_type>
@@ -460,27 +520,26 @@ void DMRGTask<value_type>::dostep()
   dmtk::Hami<value_type > meas_terms(hami);
   meas_terms.clear();
 
-  // calculate local measurements
+  // calculate local measurements: one entry per site or bond holding the sum
+  // of all terms of the operator with their coefficients (issue #304)
   BOOST_FOREACH (string_pair const& ex, this->local_expressions) {
     if (has_bond_operator(ex.second)) {
       int i=0;
       for (bond_iterator bit=bonds().first; bit!=bonds().second;++bit,++i) {
         dmtk::Hami<value_type > meas;
         build_bond_operator(get_bond_operator(ex.second,parms),*bit,meas);
-        dmtk::Term<value_type > tmeas = meas[0];
-//        tmeas.set_name((ex.first+"["+boost::lexical_cast<std::string>(i)+"]").c_str());
-//        meas_terms += dmtk::BasicOp<value_type >(tmeas);
-        meas_terms += tmeas;
+        drop_qn_changing_terms(meas);
+        meas.set_name((ex.first+"["+boost::lexical_cast<std::string>(i)+"]").c_str());
+        meas_terms += dmtk::BasicOp<value_type >(meas);
       }
     }
     else {
       for (site_iterator sit=sites().first; sit!=sites().second;++sit) {
         dmtk::Hami<value_type > meas;
         build_site_operator(make_site_term(ex.second),*sit,meas);
-        dmtk::Term<value_type > tmeas = meas[0];
-//        tmeas.set_name((ex.first+"["+boost::lexical_cast<std::string>(*sit)+"]").c_str());
-//        meas_terms += dmtk::BasicOp<value_type >(tmeas);
-        meas_terms += tmeas[0];
+        drop_qn_changing_terms(meas);
+        meas.set_name((ex.first+"["+boost::lexical_cast<std::string>(*sit)+"]").c_str());
+        meas_terms += dmtk::BasicOp<value_type >(meas);
       }
     }
   }
@@ -492,6 +551,7 @@ void DMRGTask<value_type>::dostep()
     if (has_bond_operator(ex.second)) {
       for (bond_iterator bit=bonds().first; bit!=bonds().second;++bit)
         build_bond_operator(get_bond_operator(ex.second,parms),*bit,meas);
+      drop_qn_changing_terms(meas);
       meas.set_name(ex.first.c_str());
 //meas.set_name(meas.description().c_str());
       meas_terms += dmtk::BasicOp<value_type >(meas);
@@ -499,6 +559,7 @@ void DMRGTask<value_type>::dostep()
     else {
       for (site_iterator sit=sites().first; sit!=sites().second;++sit)
         build_site_operator(make_site_term(ex.second),*sit,meas);
+      drop_qn_changing_terms(meas);
       meas.set_name(ex.first.c_str());
 //meas.set_name(meas.description().c_str());
 //      meas_terms += dmtk::BasicOp<value_type >(meas);
@@ -513,6 +574,7 @@ void DMRGTask<value_type>::dostep()
   std::vector<unsigned int> distance_mult = distance_multiplicities();
   
   // calculate correlations
+  correlation_terms.clear();
   typedef std::pair<std::string,std::pair<std::string,std::string> > string_string_pair_pair;
   BOOST_FOREACH (string_string_pair_pair const& ex, this->correlation_expressions) {
     alps::SiteOperator ops1 = make_site_term(ex.second.first+"(i)");
@@ -523,27 +585,31 @@ void DMRGTask<value_type>::dostep()
     for (site_iterator sit1=this->sites().first; sit1!=this->sites().second ; ++sit1)
       for (site_iterator sit2=this->sites().first; sit2!=this->sites().second ; ++sit2) {
         std::size_t d = distance(*sit1,*sit2);
-        // loop over all terms in ops1 and ops2 as above where we loop over all terms in ops
-        // build terms like above
+        // Each term is measured on its own and save_results adds them up
+        // (issue #304). One additive operator for the pair would lose the
+        // terms that change the quantum numbers, such as S+S+ in Sx:Sx, when
+        // the pair lies in one block.
+        dmtk::Hami<value_type > meas;
+        std::vector<value_type> factors;
         if (*sit1 == *sit2) {
-          // create matrices for combined term
-          // use ops
-          dmtk::Hami<value_type > meas;
+          // a bare site operator: the factor carries its coefficient
           build_site_operator(ops,*sit1,meas);
-          dmtk::Term<value_type > tmeas = meas[0];
-          tmeas *= 1./double(distance_mult[d]);
-//          tmeas.set_name((ex.first+"["+boost::lexical_cast<std::string>(d)+"]").c_str());
-          meas_terms += tmeas[0];
+          drop_qn_changing_terms(meas);
+          for (std::size_t k = 0; k < meas.size(); ++k) {
+            meas_terms += meas[k][0];
+            factors.push_back(meas[k].coef()/double(distance_mult[d]));
+          }
         }
         else {
-          // use ops1 and ops2
-          dmtk::Hami<value_type > meas;
+          // a product term is measured with its coefficient
           build_2site_operator(std::make_pair(ops1,ops2),std::pair<int,int>(*sit1,*sit2),meas);
-          dmtk::Term<value_type > tmeas = meas[0];
-          tmeas *= 1./double(distance_mult[d]);
-//          tmeas.set_name((ex.first+"["+boost::lexical_cast<std::string>(d)+"]").c_str());
-          meas_terms += dmtk::BasicOp<value_type >(tmeas);
+          meas *= 1./double(distance_mult[d]);
+          for (std::size_t k = 0; k < meas.size(); ++k) {
+            meas_terms += dmtk::BasicOp<value_type >(meas[k]);
+            factors.push_back(1.);
+          }
         }
+        correlation_terms.push_back(factors);
     }
   }
   typename dmtk::Hami<value_type>::iterator iter;
@@ -562,10 +628,17 @@ void DMRGTask<value_type>::dostep()
   hami = hami.reorder_terms();
   if(verbose)
     cout << hami.description() << endl;
+  if (use_vdisk)
+    dmtk::tmp_files.set_scratch_dir(temp_directory ? temp_directory->c_str()
+                                                   : alps::temp_directory_path().string().c_str());
   if (checkpoint.enabled()) {
-    if (!checkpoint.open(dmrg_checkpoint::fingerprint(parms, hami.description(), DMRG_VERSION), infilename))
+    if (!checkpoint.open(dmrg_checkpoint::fingerprint(parms, hami.description(), DMRG_VERSION), infilename)) {
       use_temporary_directory();
-    else if (temp_directory)
+    }
+    else if (use_vdisk)
+      std::cout << "ALPS DMRG: with SCRATCH_IN_MEMORY=1 a checkpoint is written only on SIGTERM, SIGINT, "
+                   "SIGQUIT, SIGUSR1 or SIGUSR2" << std::endl;
+    else if (temp_directory && !use_vdisk)
       std::cout << "ALPS DMRG: TEMP_DIRECTORY is not used while checkpoints are on; set CHECKPOINT=0 to use it" << std::endl;
   }
 
@@ -573,6 +646,7 @@ void DMRGTask<value_type>::dostep()
   this->system = dmtk::System<value_type >(hami,l,"ALPS");
   dmtk::System<value_type > &S = this->system;
   S.set_store_products(false);
+  S.set_use_vdisk(use_vdisk);
   S.signal_connect(handler, dmtk::SYSTEM_SIGNAL_END_ITER, this);
   if(error > 0.0) S.set_error(error, maxstates);
   if(lanczos_tol > 0.0) S.set_lanczos_tolerance(lanczos_tol);
@@ -618,6 +692,8 @@ void DMRGTask<value_type>::dostep()
       parms["SEED"] = seed;
     }
     dmtk::random_state() = at.random_state;
+    if (use_vdisk)
+      S.load_vdisk(dmtk::tmp_files.committed_files());
     S.resume(sweep, dir, iter);
   } else if(start_sweep != 0) {
     S.resume(start_sweep, start_dir, start_iter);
@@ -625,6 +701,14 @@ void DMRGTask<value_type>::dostep()
     S.run(nwarmup);
   }
   in_sweeps = false;
+  // KEEP_CHECKPOINT: the in-memory files after the last regular iteration,
+  // where a continuation with more sweeps starts (on disk they are committed)
+  if (use_vdisk && keep_checkpoint && have_position && checkpoint.active()) {
+    std::size_t n = S.dump_vdisk();
+    std::cout << "ALPS DMRG: KEEP_CHECKPOINT: writing " << n << " changed in-memory files to the checkpoint after "
+              << last_note << std::endl;
+    checkpoint.commit(dmrg_checkpoint::write_progress(last_position, last_note, iteration_measurements));
+  }
   if(S.store_products()) S.set_full_sweep(true);
   S.corr += meas_terms;
   S.final_sweep(num_states[num_states.size()-1], dmtk::RIGHT2LEFT, 1, true); 
@@ -648,7 +732,7 @@ void DMRGTask<value_type>::dostep()
     throw;
   }
   dmtk::tmp_files.cleanup();
-  checkpoint.succeeded();
+  checkpoint.succeeded(keep_checkpoint);
 }
 
 
@@ -680,11 +764,17 @@ DMRGTask<value_type>::save_results()
   }
   
   // correlations
+  std::size_t term_index = 0;
   BOOST_FOREACH (string_string_pair_pair const& ex, this->correlation_expressions) {
     std::vector<value_type> av;
     for (int i=0; i<num_distances();++i){
-      cout << iter->name() << " " << iter->description() << " " << iter->value() << endl;
-      av.push_back(real(iter++->value()));   
+      value_type sum = 0;
+      BOOST_FOREACH (value_type factor, correlation_terms[term_index]) {
+        cout << iter->name() << " " << iter->description() << " " << iter->value() << endl;
+        sum += factor*iter++->value();
+      }
+      ++term_index;
+      av.push_back(real(sum));
     }
     this->correlation_values[ex.first].push_back(av);
   }
@@ -781,11 +871,9 @@ DMRGTask<value_type>::extract_mps()
   // two-site wave function of the last step
   char file[255];
   snprintf(file, sizeof(file), "gs_%s_%i_l.dat", "ALPS", n);
-  std::ifstream in(dmtk::tmp_files.get_read_filename(file), std::ios::in|std::ios::binary);
-  if (!in)
-    boost::throw_exception(std::runtime_error(std::string("SAVE_MPS: could not read ") + file));
   dmtk::VectorState<value_type > gs;
-  gs.read(in);
+  if (!S.read_file(file, [&](std::istream &in){ gs.read(in); }))
+    boost::throw_exception(std::runtime_error(std::string("SAVE_MPS: could not read ") + file));
   // read() rebuilds the subspaces only when a quantum number is conserved,
   // but the values are stored by subspace in either case (cf. System::read_gs)
   gs.resize(gs.qn_mask());

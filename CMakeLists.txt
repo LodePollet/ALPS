@@ -71,6 +71,7 @@ if(NOT DEFINED BUILD_SHARED_LIBS)
   set(BUILD_SHARED_LIBS ON)
 endif()
 option(ALPS_ENABLE_OPENMP "Enable OpenMP parallelization" OFF)
+option(ALPS_ENABLE_NFFT "Use NFFT3 for CT-HYB-SEGMENT frequency measurements" OFF)
 option(ALPS_BUILD_EXTENSIVE_TESTS "Build expensive graph and HDF5 type-matrix tests" OFF)
 option(ALPS_ENABLE_SANITIZERS "Instrument ALPS and tests with address/undefined sanitizers" OFF)
 if(ALPS_ENABLE_SANITIZERS)
@@ -105,12 +106,11 @@ endif()
 string(TIMESTAMP ALPS_YEAR "%Y" UTC)
 
 find_package(Threads REQUIRED)
-set(ALPS_BOOST_COMPONENTS serialization program_options)
 if(ALPS_ENABLE_MPI)
   find_package(MPI REQUIRED COMPONENTS CXX)
   set(ALPS_HAVE_MPI 1)
 endif()
-find_package(Boost 1.76 CONFIG REQUIRED COMPONENTS ${ALPS_BOOST_COMPONENTS})
+find_package(Boost 1.76 CONFIG REQUIRED)
 
 # FindHDF5 supplies HDF5::HDF5 and preserves the provider's configurations.
 # Keep the manylinux_2_28 system package within the supported source-build range.
@@ -172,6 +172,17 @@ get_property(ALPS_SDK_COMPONENTS GLOBAL PROPERTY ALPS_SDK_COMPONENTS)
 get_property(ALPS_SDK_RUNTIME_TARGETS GLOBAL PROPERTY ALPS_SDK_RUNTIME_TARGETS)
 get_property(ALPS_EIGEN_COMPONENT_NAMES GLOBAL PROPERTY ALPS_EIGEN_COMPONENT_NAMES)
 get_property(ALPS_EIGEN_COMPONENTS GLOBAL PROPERTY ALPS_EIGEN_COMPONENTS)
+# The components built with Eigen that the applications link, in the order of
+# ALPS_EIGEN_COMPONENT_NAMES: a component's export is loaded after those of the
+# components it links (cthyb_segment after gf).
+get_property(_alps_linked GLOBAL PROPERTY ALPS_APPLICATION_EIGEN_COMPONENTS)
+set(ALPS_APPLICATION_EIGEN_COMPONENTS "")
+foreach(component IN LISTS ALPS_EIGEN_COMPONENT_NAMES)
+  if(component IN_LIST _alps_linked)
+    list(APPEND ALPS_APPLICATION_EIGEN_COMPONENTS ${component})
+  endif()
+endforeach()
+unset(_alps_linked)
 configure_package_config_file(
   cmake/ALPSConfig.cmake.in "${PROJECT_BINARY_DIR}/cmake/ALPSConfig.cmake"
   INSTALL_DESTINATION ${CMAKE_INSTALL_DATADIR}/alps
