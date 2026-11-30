@@ -86,6 +86,17 @@ if(ALPS_BUILD_TESTING)
   add_executable(pimc_worm_random_streams_test test/random_streams_test.cpp)
   alps_add_gtest(pimc_worm_random_streams_test COMPONENT pimc_worm)
 
+  # Several ranks with frequent periodic checkpoints: one file per rank.
+  if(TARGET pimc_worm_chain_mpi AND MPIEXEC_EXECUTABLE)
+    add_test(NAME pimc_worm.mpi_checkpoints.np4
+      COMMAND "${CMAKE_COMMAND}" "-DMPIEXEC=${MPIEXEC_EXECUTABLE}" "-DNP_FLAG=${MPIEXEC_NUMPROC_FLAG}"
+        -DRANKS=4 "-DAPP=$<TARGET_FILE:pimc_worm_chain_mpi>"
+        "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/test-work/mpi_checkpoints"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/test/mpi_checkpoints.cmake")
+    set_tests_properties(pimc_worm.mpi_checkpoints.np4 PROPERTIES
+      PROCESSORS 4 TIMEOUT 300 LABELS "pimc_worm;mpi")
+  endif()
+
   # A short run on an open chain against exact diagonalization (about 20 s).
   if(TARGET pimc_worm_chain_impl)
     add_executable(pimc_worm_open_chain_test test/open_chain_test.cpp)

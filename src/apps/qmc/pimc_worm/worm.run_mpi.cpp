@@ -62,6 +62,7 @@ int main(int argc, char** argv) {
         // Checkpoint file names
         std::string checkpoint_file = parameters["checkpoint"].as<std::string>();
         if (!is_master) checkpoint_file += "." + std::to_string(rank);
+        sim.set_checkpoint_file(checkpoint_file);  // also for the periodic checkpoints
 
         if (parameters.is_restored()) {
             std::cout << "# Restoring checkpoint from " << checkpoint_file 

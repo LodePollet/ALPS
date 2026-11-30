@@ -169,6 +169,9 @@ public :
  
   //void reset_measurements();
   void force_reset_statistics();
+  // File of the periodic checkpoint in measure(); the MPI driver gives each
+  // rank its own, as for the final checkpoint
+  void set_checkpoint_file(const std::string& name) { checkpoint_file = name; }
   
   double calc_potential_energy_measure(bool with_chem_pot=true);
   double calc_potential_energy_nb();
@@ -205,6 +208,7 @@ protected:
   size_t Nloop;
   size_t runtimelimit;
   int reset_statistics;
+  std::string checkpoint_file;
   
   int MCdiag;
   

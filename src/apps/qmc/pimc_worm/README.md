@@ -44,6 +44,11 @@ Pollet alone. Changes made for ALPS:
   consecutive seeds shared their random numbers. Rank k > 0 now seeds the
   Mersenne twister from a `std::seed_seq` of (`seed`, k); rank 0 and serial
   runs are unchanged.
+- Per-rank periodic checkpoints: the checkpoint written every `Nsave`
+  updates went to the same file on every MPI rank, so ranks collided on the
+  HDF5 file lock and runs aborted (4 of 10 four-rank runs with the default
+  `Nsave`). Each rank now writes the file it also writes at the end,
+  `job.clone.h5` on rank 0 and `job.clone.h5.<rank>` on the others.
 
 ## Building
 
@@ -94,6 +99,12 @@ mpiexec -n 4 pimc_worm_chain_mpi parameter_files/BoseHubbard.ini
 A run resumes from its checkpoint with `pimc_worm_chain job.clone.h5`;
 `--reset-statistics` discards the measurements while keeping the restored
 configuration. Results are written to `job.out.h5`.
+
+With MPI, each rank checkpoints to its own file (`job.clone.h5` on rank 0,
+`job.clone.h5.<rank>` on the others) and `mpiexec -n 4 pimc_worm_chain_mpi
+job.clone.h5` resumes every rank from its own. `sweeps` is the number of
+sweeps of the whole job, summed over the ranks, as `alps::mcmpiadapter`
+combines their progress.
 
 ### From pyalps, and with ALPS parameter names
 
@@ -163,7 +174,9 @@ the MPI ranks. `test/open_chain_test.cpp` runs a soft-core
 Bose-Hubbard chain with open boundaries for about 20 s and compares its
 energies and particle number with exact diagonalization; sites with fewer
 neighbors are where the `DELETEKINK` fix matters. All four are registered
-with CTest when `ALPS_BUILD_TESTING=ON`:
+with CTest when `ALPS_BUILD_TESTING=ON`; with `ALPS_ENABLE_MPI=ON`,
+`test/mpi_checkpoints.cmake` also runs `pimc_worm_chain_mpi` on four ranks
+with frequent checkpoints and requires one checkpoint file per rank:
 
 ```sh
 ctest -R pimc_worm

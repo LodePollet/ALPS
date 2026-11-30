@@ -90,6 +90,7 @@ worm::worm(parameters_type const & parameters, std::size_t seed_offset) : alps::
                             // when restoring from a checkpoint, which is exactly the case where
                             // define_parameters()/CLI overrides don't take effect -- see
                             // docs/reset_statistics_on_restore.md)
+    , checkpoint_file(parameters["checkpoint"].as<std::string>())
     , beta(parameters["beta"])
     , E_off(parameters["E_off"])
     , C_worm(parameters["C_worm"])
@@ -469,7 +470,7 @@ void worm::measure() {
   }
 
   if (counter[counter_tag::WRITE] >= Nsave) {
-    save(parameters["checkpoint"]);
+    save(checkpoint_file);
     counter[counter_tag::WRITE] = 0;
   }
 }
