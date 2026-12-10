@@ -196,6 +196,9 @@ void supply_alps_names(alps::params& p) {
     if (has(p, "LATTICE") && text(p, "LATTICE") != Lattice::alps_name)
         throw std::runtime_error("LATTICE=\"" + text(p, "LATTICE") + "\" is not the lattice of this program (\""
                                  + Lattice::alps_name + "\"); use pimc_worm_alps for other ALPS lattices");
+    if (has(p, "GRAPH"))
+        throw std::runtime_error("GRAPH=\"" + text(p, "GRAPH") + "\" is not the lattice of this program (\""
+                                 + Lattice::alps_name + "\"); use pimc_worm_alps for graphs");
     if (has(p, "L")) {
         const std::string L = text(p, "L");
         const std::string W = has(p, "W") ? text(p, "W") : L;

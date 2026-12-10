@@ -65,32 +65,42 @@ struct alps_lattice {
 
     explicit alps_lattice(alps::Parameters const& p) {
         alps::graph_helper<> g(p);
-        name_ = static_cast<std::string>(p["LATTICE"]);
-        dim_ = g.dimension();
-        if (dim_ < 1 || dim_ > dim)
+        name_ = static_cast<std::string>(p.defined("GRAPH") ? p["GRAPH"] : p["LATTICE"]);
+        // A GRAPH, named by GRAPH or by LATTICE when the library has a graph
+        // and no lattice of that name (as graph_helper decides), has no cells
+        // and no lattice directions, even when it gives a dimension: it is
+        // one cell holding all sites, without winding numbers.
+        is_graph_ = !(p.defined("LATTICE") && g.has_lattice(name_)) && g.has_graph(name_);
+        dim_ = is_graph_ ? 0 : g.dimension();
+        if (!is_graph_ && (dim_ < 1 || dim_ > dim))
             throw std::runtime_error("pimc_worm supports lattices of dimension 1 to 3, not " + std::to_string(dim_));
         const size_t Nsites = g.num_sites();
 
         // Cell offsets of every site. Sites are numbered cell by cell, as in
         // lattice.hpp: site = cell index * n_basis + basis index.
-        size_t Ncells = 0;
         extent_.assign(dim, 1);
         periodic_.assign(dim, false);
-        for (size_t d = 0; d < dim_; ++d) {
-            extent_[d] = g.lattice().extent(d);
-            periodic_[d] = g.lattice().boundary(d) == "periodic";
-        }
-        for (auto c = g.cells(); c.first != c.second; ++c.first) ++Ncells;
-        if (Ncells == 0 || Nsites % Ncells != 0)
-            throw std::runtime_error("pimc_worm cannot use a depleted lattice");
-        n_basis_ = Nsites / Ncells;
         offset_.assign(Nsites, std::array<int, dim>{0, 0, 0});
-        for (auto c = g.cells(); c.first != c.second; ++c.first) {
-            auto const off = alps::offset(*c.first, g.lattice());
-            size_t const cell = alps::index(*c.first, g.lattice());
-            for (size_t b = 0; b < n_basis_; ++b)
-                for (size_t d = 0; d < dim_; ++d)
-                    offset_[cell * n_basis_ + b][d] = off[d];
+        if (is_graph_) {
+            n_basis_ = Nsites;
+        }
+        else {
+            size_t Ncells = 0;
+            for (size_t d = 0; d < dim_; ++d) {
+                extent_[d] = g.lattice().extent(d);
+                periodic_[d] = g.lattice().boundary(d) == "periodic";
+            }
+            for (auto c = g.cells(); c.first != c.second; ++c.first) ++Ncells;
+            if (Ncells == 0 || Nsites % Ncells != 0)
+                throw std::runtime_error("pimc_worm cannot use a depleted lattice");
+            n_basis_ = Nsites / Ncells;
+            for (auto c = g.cells(); c.first != c.second; ++c.first) {
+                auto const off = alps::offset(*c.first, g.lattice());
+                size_t const cell = alps::index(*c.first, g.lattice());
+                for (size_t b = 0; b < n_basis_; ++b)
+                    for (size_t d = 0; d < dim_; ++d)
+                        offset_[cell * n_basis_ + b][d] = off[d];
+            }
         }
 
         // Neighbor tables in bond-index order: the direction index is the
@@ -118,7 +128,7 @@ struct alps_lattice {
             if (!BondIndices_.emplace(key, BondIndices_.size()).second)
                 throw std::runtime_error("pimc_worm cannot use a lattice with two bonds between sites "
                                          + std::to_string(s) + " and " + std::to_string(t)
-                                         + " (is a periodic extent smaller than 3?)");
+                                         + (is_graph_ ? std::string() : " (is a periodic extent smaller than 3?)"));
             // The winding of a hop s -> t is its displacement in units of the
             // primitive vectors, unwrapped across periodic boundaries: the
             // difference of cell offsets plus the extent for every crossing.
@@ -128,10 +138,15 @@ struct alps_lattice {
             add_neighbor(s, t, BondIndices_.at(key), w);
             add_neighbor(t, s, BondIndices_.at(key), -w);
         }
-        for (size_t s = 0; s < Nsites; ++s)
+        for (size_t s = 0; s < Nsites; ++s) {
+            // INSERTKINK picks one of the site's bonds; it has none to pick.
+            if (sites_[s].empty())
+                throw std::runtime_error("site " + std::to_string(s) + " has no bonds; pimc_worm needs every "
+                                         "site to have a neighbor");
             if (sites_[s].size() > zcmax)
                 throw std::runtime_error("site " + std::to_string(s) + " has " + std::to_string(sites_[s].size())
                                          + " neighbors, more than PIMC_WORM_ZCMAX = " + std::to_string(zcmax));
+        }
     }
 
     size_t get_dim() const {return dim_;}
@@ -179,7 +194,8 @@ struct alps_lattice {
     }
 
     void print_name(std::ostream& os) const {
-        os << "# lattice: Name                                     : " << name_ << " (ALPS lattice library)\n";
+        os << "# lattice: Name                                     : " << name_
+           << (is_graph_ ? " (graph" : " (lattice") << " from the ALPS lattice library)\n";
     }
 
     void print() const {
@@ -208,11 +224,14 @@ struct alps_lattice {
     }
 
     // alps::params as the ALPS lattice library reads them: the supplied text,
-    // with LATTICE and L also when they take their default.
+    // with LATTICE and L also when they take their default, unless a GRAPH
+    // is named, which graph_helper refuses together with a LATTICE.
     static alps::Parameters to_parameters(alps::params const& params) {
         alps::Parameters p = alps::make_deprecated_parameters(params);
-        p["LATTICE"] = params["LATTICE"].as<std::string>();
-        p["L"] = std::to_string(params["L"].as<int>());
+        if (!params.supplied("GRAPH")) {
+            p["LATTICE"] = params["LATTICE"].as<std::string>();
+            p["L"] = std::to_string(params["L"].as<int>());
+        }
         return p;
     }
 
@@ -228,6 +247,7 @@ private:
     }
 
     std::string name_;
+    bool is_graph_;
     size_t dim_;
     size_t n_basis_;
     std::vector<size_t> extent_;

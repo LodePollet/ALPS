@@ -162,6 +162,7 @@ TEST(AlpsNames, RefusesWhatItCannotRepresent) {
     refuses({"pimc_worm_square", "--t=0.1", "--t_hop=0.1"});
     refuses({"pimc_worm_square", "--t0=0.1", "--t1=0.2"});              // different bond types
     refuses({"pimc_worm_square", "--LATTICE=chain lattice"});           // another lattice
+    refuses({"pimc_worm_square", "--GRAPH=triangle"});                  // a graph
     refuses({"pimc_worm_square", "--MODEL=spin"});                      // another model
     refuses({"pimc_worm_square", "--L=4", "--Lx=4"});
 

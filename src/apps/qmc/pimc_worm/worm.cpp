@@ -438,7 +438,10 @@ void worm::measure() {
     measurements["Energy"] << Epot_measure + Ek;
     measurements["Density"] << number_of_particles * 1. / Nsites;
 #ifdef UNISYS
-    measurements["Winding_number_squared"] << wsq;
+    // a graph has no lattice directions, and a measurement of size 0
+    // cannot be saved
+    if (!wsq.empty())
+      measurements["Winding_number_squared"] << wsq;
     // sum_d <W_d^2> / (d beta) over the d periodic directions (open ones
     // have no windings): the superfluid stiffness in 2D, to be multiplied by
     // L^(2-d) otherwise. worms divides by the lattice dimension instead.
@@ -583,6 +586,7 @@ static void fft2d(std::vector<std::complex<double>>& data, size_t Lx, size_t Ly)
 // periodic boundaries in the first maxdim directions.
 bool worm::periodic_bravais(size_t maxdim) const {
 #ifdef PIMC_WORM_ALPS_LATTICE
+  if (MyLatt->get_dim() == 0) return false;  // a graph
   if (MyLatt->get_nbasis() > 1) return false;
   for (size_t d = 0; d < std::min(MyLatt->get_dim(), maxdim); ++d)
     if (!MyLatt->is_periodic(d)) return false;

@@ -21,8 +21,8 @@ exact-diagonalization references and `compare.py`) without their build scripts.
 The upstream repository is licensed under the GPL-3.0. Its copyright holders,
 Jonas Greitemann, Nicolas Sadoune and Lode Pollet, relicense the code here
 under the MIT License of ALPS. Files added in ALPS in 2026 (`alps_lattice.hpp`,
-`alps_input.hpp`, `test/lattice_test.cpp`, `test/input_test.cpp`) are by Lode
-Pollet alone. Changes made for ALPS:
+`alps_input.hpp`, `random_streams.hpp` and the tests `test/*_test.cpp` and
+`test/mpi_checkpoints.cmake`) are by Lode Pollet alone. Changes made for ALPS:
 
 - MIT/SPDX file headers, and an MIT notice in the start-up banner
   (`copyright.hpp`), which prints the `pimc_worm` entry of the ALPS citation
@@ -78,6 +78,11 @@ dimension running fastest, so per-site output is ordered differently from
 `honeycomb` has `a2` and `a2 - a1`, so the two winding-number components
 differ, while their lattices agree on an `L x L` torus. See
 [docs/alps_lattice_design.md](docs/alps_lattice_design.md).
+
+A `GRAPH` from the library, named by `GRAPH` or by `LATTICE`, is also taken.
+It has no lattice directions, so `Winding_number_squared` and `Stiffness` are
+not measured, as the start-up output says; every site needs at least one
+bond.
 
 | CMake option | Default | Effect |
 |---|---|---|
@@ -140,7 +145,7 @@ data = pyalps.loadMeasurements(pyalps.getResultFiles(prefix='parm'), 'Stiffness'
 | `V`, or `V0`, `V1`, ... if all equal | `V_nn` |
 | `U`, `Nmax`, `mu` | `U_on`, `nmax`, `mu` |
 | `SWEEPS`, `THERMALIZATION`, `SEED` | `sweeps`, `thermalization`, `seed` |
-| `LATTICE`, `L`, `W`, `H` | `Lx`, `Ly`, `Lz` of `pimc_worm_<lattice>`, whose `LATTICE` must match (`"square lattice"` for `pimc_worm_square`); `pimc_worm_alps` reads them itself |
+| `LATTICE`, `L`, `W`, `H` | `Lx`, `Ly`, `Lz` of `pimc_worm_<lattice>`, whose `LATTICE` must match (`"square lattice"` for `pimc_worm_square`) and which refuse a `GRAPH`; `pimc_worm_alps` reads them itself |
 
 XXZ runs keep `pimc_worm`'s names (`model = "XXZ"`, `Jpm`, `Jzz`, `h`). A
 `pimc_worm` sweep is one worm cycle, not a sweep over the lattice, and a run
@@ -173,7 +178,9 @@ ALPS parameter names, `test/random_streams_test.cpp` the random streams of
 the MPI ranks. `test/open_chain_test.cpp` runs a soft-core
 Bose-Hubbard chain with open boundaries for about 20 s and compares its
 energies and particle number with exact diagonalization; sites with fewer
-neighbors are where the `DELETEKINK` fix matters. All four are registered
+neighbors are where the `DELETEKINK` fix matters. `test/graph_test.cpp` runs
+`pimc_worm_alps` on a four-site `GRAPH` against exact diagonalization and
+saves its results and checkpoint. All five are registered
 with CTest when `ALPS_BUILD_TESTING=ON`; with `ALPS_ENABLE_MPI=ON`,
 `test/mpi_checkpoints.cmake` also runs `pimc_worm_chain_mpi` on four ranks
 with frequent checkpoints and requires one checkpoint file per rank:

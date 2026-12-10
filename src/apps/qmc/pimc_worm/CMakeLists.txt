@@ -103,4 +103,11 @@ if(ALPS_BUILD_TESTING)
     target_link_libraries(pimc_worm_open_chain_test PRIVATE pimc_worm_chain_impl)
     alps_add_gtest(pimc_worm_open_chain_test COMPONENT pimc_worm)
   endif()
+
+  # pimc_worm_alps on a GRAPH, against exact diagonalization (about 10 s).
+  if(TARGET pimc_worm_alps_impl)
+    add_executable(pimc_worm_graph_test test/graph_test.cpp)
+    target_link_libraries(pimc_worm_graph_test PRIVATE pimc_worm_alps_impl)
+    alps_add_gtest(pimc_worm_graph_test COMPONENT pimc_worm)
+  endif()
 endif()

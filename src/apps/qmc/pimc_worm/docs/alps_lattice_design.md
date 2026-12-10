@@ -1,7 +1,8 @@
 # pimc_worm on ALPS lattices: design notes
 
 Status: step 1 of section 6 is implemented (`alps_lattice.hpp`,
-`pimc_worm_alps`, `test/lattice_test.cpp`); the rest is a proposal.
+`pimc_worm_alps`, `test/lattice_test.cpp`); the rest is a proposal. The
+ALPS interfaces it names are those of ALPS 3.1.0.
 Feedback from the ALPS developers:
 the models (Bose-Hubbard, XXZ) stay hard-coded in `model.hpp`; the lattice
 should come from the ALPS lattice library (`alps::graph_helper<>`).
@@ -95,11 +96,19 @@ is adopted later:
   Gate it on the periodic directions only, never on homogeneity or `UNISYS`.
 - Open directions have no wrapping bonds, so their winding is zero; measure
   only the periodic components and normalize the stiffness by their number.
+  The `Stiffness` observable already does this; `Winding_number_squared`
+  still has one entry per direction, zero for the open ones.
 - A plain `GRAPH` without a lattice has no bond vectors: omit winding and
   stiffness there, measure everything else, and say so in one start-up line
   that names the reason ("no periodic lattice directions", not "no
-  translation symmetry"). Today `alps_lattice` assumes cells and would fail
-  on a `GRAPH`; this must become a clean path with a test.
+  translation symmetry"), as `worms` does since #254. `alps_lattice` does
+  this: a graph, named by `GRAPH` or by `LATTICE` as `graph_helper` decides,
+  is one cell holding all sites, with dimension 0 and zero windings; the
+  start-up output says that `Winding_number_squared` and `Stiffness` are not
+  measured, and `test/graph_test.cpp` checks the energies and particle
+  number on a 4-site graph against ED.
+  A site without bonds is refused, since `INSERTKINK` must pick one of its
+  bonds.
 - The winding estimator is currently compiled only with `UNISYS`, but it does
   not need uniform couplings; it can be measured always.
 
@@ -181,8 +190,9 @@ Proposal:
 2. Bit-for-bit comparison with the current code is lost once the neighbor
    order changes (the updates draw directions at random). Use the ED
    benchmarks in `test/` for all four test cases and all six lattices.
-3. New cases the port enables: open boundaries, a two-type ladder, and a
-   disordered chain against ED.
+3. New cases the port enables: a two-type ladder and a disordered chain
+   against ED. Open boundaries are covered: `test/open_chain_test.cpp` runs
+   an open soft-core chain against ED.
 
 ## 5a. What step 1 found
 
@@ -206,20 +216,24 @@ Proposal:
 The older worm code in `src/apps/qmc/worms` has no maintainer: its author has
 left the collaboration, and only `pimc_worm` is to be maintained. The plan,
 stated in the discussion of ALPSim/ALPS#254 (winding numbers on `GRAPH`
-lattices, issue #43), is to deprecate `worms` once `pimc_worm` takes its
-inputs, accepting small fixes to `worms` until then. `pimc_worm` can in
-principle simulate every model `worms` reasonably can; what it must provide
-before the switch:
+lattices, issue #43, merged in November 2026), is to deprecate `worms` once
+`pimc_worm` takes its inputs, accepting small fixes to `worms` until then.
+`pimc_worm` can in principle simulate every model `worms` reasonably can; what
+it must provide before the switch:
 
 - Any ALPS lattice, including a plain `GRAPH`, with the winding behaviour of
-  section 2.3 (and the start-up note), tested.
+  section 2.3 (and the start-up note), tested. Done for `pimc_worm_alps`,
+  as `worms` does since #254.
 - Couplings by bond and site type with the ALPS names (`t#`, `V#`, `U`, `mu`,
   ...), where an unset type falls back to the untyped value rather than to
   zero. ALPS's `boson Hubbard` defaults unset `t#` to zero, which on
   `honeycomb lattice` (three bond types) silently gives `t1 = t2 = 0`.
 - Inhomogeneous and disordered couplings (section 3).
 - The measurements `worms` reports (energies, densities, correlations,
-  Green's function, winding and stiffness), with names mapped in the docs.
+  winding and stiffness), with names mapped in the docs. `worms` has no
+  Green's function to match: it refuses `MEASURE[Green Function]` since
+  #366, having no working estimator; `pimc_worm`'s density matrix goes
+  beyond it.
 - ED benchmarks at a temperature that matches the reference: the honeycomb
   2x2 reference is a ground-state value and needs `beta >= 60` (at
   `beta = 20` both codes sit 3-5 sigma off in the same direction, N = 7.016).
@@ -244,6 +258,10 @@ before the switch:
   before the parameters are defined, so `.ini` files keep working and pyalps
   input runs too. XXZ has no ALPS names yet: ALPS's `spin` model has `Jxy`,
   `Jz`, `h` and `local_S`, with `Jpm = -Jxy` and a field sign to check.
+- ALPS 3.1 reads parameter files for its applications through one reader,
+  `alps/parameter_input.hpp` (`read_params_file`: HDF5 `/parameters` or
+  parameter text). Should `alps_input.hpp` use it instead of detecting
+  pyalps input files itself?
 - Format of the disorder file?
 - `ZC` dispatch (A) or a single compile option (B)?
 - Is the single-reference-site `DensDens_CorrFun` intentional for cost, or

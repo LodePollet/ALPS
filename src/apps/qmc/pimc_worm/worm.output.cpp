@@ -44,6 +44,15 @@ void worm::print_params(std::ostream& os) const {
   
   MyLatt->print_name(os);
   MyLatt->print_params(os);
+#ifdef UNISYS
+  // Winding numbers need periodic lattice directions, not translation symmetry.
+  size_t n_periodic = 0;
+  for (size_t d = 0; d < MyLatt->get_dim(); ++d) n_periodic += MyLatt->is_periodic(d);
+  if (MyLatt->get_dim() == 0)
+    os << "# no lattice directions (a graph): Winding_number_squared and Stiffness are not measured\n";
+  else if (n_periodic == 0)
+    os << "# no periodic lattice directions: Stiffness is not measured, the winding numbers are zero\n";
+#endif
   MyModel->print_params(os);
   
 }
