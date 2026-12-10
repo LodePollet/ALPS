@@ -140,6 +140,7 @@ map through the distance labels instead.
    `worm.cpp` (a placeholder).
 2. **Speed:** with `UNISYS` the weights are precomputed tables
    (`bond_weight_diag[n][m]`), without it every weight is a virtual call.
+   Measured today the difference is at most about 5 % (section 3.1).
 3. **Which measurements exist:** the translation-invariant ones only with `UNISYS`.
 
 Proposal:
@@ -157,7 +158,9 @@ Proposal:
 - **Disorder:** ALPS `DISORDER` gives every site/bond its own inhomogeneous
   type, but no values. Random on-site potentials need a value source: a
   per-site/per-bond file (HDF5 or text) named by a parameter, replacing the
-  hard-coded `user_set_params()` block. Tables per site are `Nsites * (nmax+1)`.
+  hard-coded `user_set_params()` block. Rather than full tables per site
+  (`Nsites * (nmax+1)`), store coefficients per site and bond and keep the
+  occupation factors in shared tables (section 3.1).
 - **Measurements gated at run time:** estimators indexed by translation
   (`relNumbering`, `G(k, omega_n)`) are switched off when the lattice is
   inhomogeneous or site/bond values come from a file; energies and densities
@@ -169,6 +172,55 @@ Proposal:
   (frustrated ones included) check at start-up: off-diagonal couplings must be
   sign-free, i.e. ferromagnetic `Jxy`/positive `t`, or the lattice bipartite
   (`g.is_bipartite()`, `g.parity(s)`) so the sign can be gauged away.
+
+### 3.1 What non-uniform couplings cost (measured December 2026)
+
+`UNISYS` was introduced because non-uniform couplings used to be much slower,
+especially on large lattices. On current hardware the gap is small and does
+not grow with the lattice.
+
+Method: `pimc_worm_square` built as usual and a second time without
+`-DUNISYS` (same flags otherwise); Bose-Hubbard, `nmax = 2`, `t = 1`, `U = 4`,
+`mu = 0.7`, `V = 0` (the values hard-coded in `user_set_params()`), the same
+seed, and `Nmeasure2` set huge so the `UNISYS`-only correlation measurements
+do not run. Both builds follow the same Markov chain, so equal work means
+equal sweeps. Apple M1 Pro (12 MB L2), one run per entry.
+
+| Lattice | beta | Run | Uniform | Non-uniform | Slower by |
+|---|---|---|---|---|---|
+| 16x16 | 2 | 1e5 sweeps | 112.3 s | 116.1 s | 3.4 % |
+| 64x64 | 2 | 5000 sweeps | 90.3 s | 93.6 s | 3.7 % |
+| 256x256 | 1 | 300 s | 3838 sweeps | 3640 sweeps | 5.4 % |
+| 512x512 | 1 | 300 s | 776 sweeps | 776 sweeps | < 0.2 % |
+
+At 256x256 and 512x512 the processes use about 150 MB and 590 MB, far beyond
+the cache, as are the coupling arrays themselves (about 6 and 25 MB at
+512x512). The extra reads of `U_on[s]`, `mu[s]`, `t_hop[b]`, `V_nn[b]` are a
+few cache misses on top of the many the update already makes in the diagram,
+in both builds.
+
+Limits: the 512x512 runs had not reached equilibrium (the kinetic energy was
+still falling); differences of a few percent are within run-to-run variation;
+one model only; and a cluster node with one process per core has less cache
+and memory bandwidth per process than the M1 Pro. One 512x512 pair on the
+production machine would settle the last point. Why the gap was once large
+is not known; the non-uniform code path in the 2022 history is the same
+design (virtual calls and per-site vectors).
+
+Consequence for section 3: one code path, no compile-time switch, with the
+layout chosen so that a coupling never costs a cache line of its own:
+
+- **Bond couplings** (t_b and V_b, or the bond type) sit in the neighbor-table
+  entry next to the neighbor's index and the bond index, which the update
+  reads anyway.
+- **Site couplings** (U_s, mu_s) sit together in one small record per site.
+- **Occupation factors** (sqrt((n+1) m) and the like, n(n-1)/2) are small
+  tables shared by all sites and bonds and stay in cache. A weight is then a
+  coefficient times a table entry: `t_b * f(n1, n2, m1, m2)`,
+  `U_s * n(n-1)/2 - mu_s * n`, `V_b * n * m`.
+
+A uniform system is the one-type case of the same code: same cache lines as
+now plus one multiplication. A disordered system reads nothing extra.
 
 ## 4. Parameters and build
 
