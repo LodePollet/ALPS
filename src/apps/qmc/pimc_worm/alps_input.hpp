@@ -16,7 +16,8 @@
 //   - an input file written by pyalps.writeInputH5Files (a /parameters group
 //     without ALPSCore's attributes), as opposed to a checkpoint,
 //   - the ALPS parameter names (T, t, U, V, mu, Nmax, MODEL, LATTICE, L, W,
-//     H, SWEEPS, THERMALIZATION, SEED), translated to pimc_worm's own.
+//     H, SWEEPS, THERMALIZATION, SEED), translated to pimc_worm's own, and
+//     for pimc_worm_alps the couplings by type (t0, t1, t', V0, U0, mu0, ...).
 
 #ifndef PIMC_WORM_ALPS_INPUT_HPP
 #define PIMC_WORM_ALPS_INPUT_HPP
@@ -117,20 +118,55 @@ inline void alias(alps::params& p, const std::string& alps, const std::string& n
     p.supply(native, text(p, alps));
 }
 
-// A bond coupling: `name` or the bond-type values name0, name1, ..., which
-// pimc_worm accepts only when they are all equal (one coupling for every bond).
+// The ALPS names of a coupling by type: name0, name1, ... In ALPS models
+// name' (t', V') is the default of name1.
+inline std::map<std::string, std::string> typed_names(const alps::params& p, const std::string& name) {
+    const std::regex typed(name + "([0-9]+)");
+    std::map<std::string, std::string> names;  // ALPS name -> type
+    std::smatch m;
+    for (const auto& kv : p.supplied_text()) {
+        if (!std::regex_match(kv.first, m, typed)) continue;
+        if (m[1].length() > 1 && m[1].str()[0] == '0')
+            throw std::runtime_error(kv.first + ": write the type without a leading zero");
+        names[kv.first] = m[1].str();
+    }
+    if ((name == "t" || name == "V") && has(p, name + "'") && !has(p, name + "1")) names[name + "'"] = "1";
+    return names;
+}
+
+// A coupling by type, for pimc_worm_alps: name -> native, name0 -> native0,
+// name1 (or name') -> native1, ... A type without a value of its own takes
+// the untyped one (model.hpp).
+inline void typed_coupling(alps::params& p, const std::string& name, const std::string& native) {
+    if (name != native) alias(p, name, native);
+    for (const auto& n : typed_names(p, name)) {
+        if (n.first != native + n.second) alias(p, n.first, native + n.second);
+    }
+}
+
+// A bond coupling for the programs with a fixed lattice: `name` or the
+// bond-type values name0, name1 (or name'), ..., which they accept only when
+// they are all equal (one coupling for every bond).
 inline void bond_coupling(alps::params& p, const std::string& name, const std::string& native) {
-    const std::regex typed(name + "[0-9]+");
     std::vector<std::string> values;
     if (has(p, name)) values.push_back(text(p, name));
-    for (const auto& kv : p.supplied_text()) {
-        if (std::regex_match(kv.first, typed)) values.push_back(kv.second);
+    const auto typed = typed_names(p, name);
+    bool has_type_0 = has(p, name);
+    for (const auto& n : typed) {
+        values.push_back(text(p, n.first));
+        has_type_0 = has_type_0 || n.second == "0";
     }
     if (values.empty()) return;
+    // name1 alone would set every bond of this program; ALPS gives it only to
+    // the bonds of type 1.
+    if (!has_type_0)
+        throw std::runtime_error(typed.begin()->first + " is given without " + name + " or " + name + "0; this "
+                                 "program has one " + native + " for every bond, so give " + name);
     for (const std::string& v : values) {
         if (std::stod(v) != std::stod(values.front()))
-            throw std::runtime_error("Bond-type couplings " + name + "0, " + name + "1, ... must all be equal; "
-                                     "pimc_worm has one " + native + " for every bond");
+            throw std::runtime_error("Bond-type couplings " + name + "0, " + name + "1, ... must all be equal "
+                                     "in this program, which has one " + native + " for every bond; "
+                                     "pimc_worm_alps takes them by bond type");
     }
     if (has(p, native))
         throw std::runtime_error("Both " + name + " or " + name + "0, " + name + "1, ... (ALPS names) and " + native
@@ -182,9 +218,17 @@ void supply_alps_names(alps::params& p) {
             throw std::runtime_error("Both T (ALPS name) and beta are given; give one of them");
         p.supply("beta", alps::params_ns::to_text(1.0 / std::stod(text(p, "T"))));
     }
+    // The lattices of the fixed-lattice programs have one site type and one
+    // bond type, where ALPS's ladder and honeycomb have several bond types.
+#ifdef PIMC_WORM_ALPS_LATTICE
+    detail::typed_coupling(p, "t", "t_hop");
+    detail::typed_coupling(p, "V", "V_nn");
+#else
     detail::bond_coupling(p, "t", "t_hop");
     detail::bond_coupling(p, "V", "V_nn");
-    detail::alias(p, "U", "U_on");
+#endif
+    detail::typed_coupling(p, "U", "U_on");
+    detail::typed_coupling(p, "mu", "mu");
     detail::alias(p, "Nmax", "nmax");
     detail::alias(p, "SWEEPS", "sweeps");
     detail::alias(p, "THERMALIZATION", "thermalization");

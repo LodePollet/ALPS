@@ -10,6 +10,7 @@
 *****************************************************************************/
 
 #include "worm.hpp"
+#include <set>
 
 #include <alps/params/convenience_params.hpp>
 
@@ -56,7 +57,7 @@ void worm::define_parameters(parameters_type & parameters) {
   LATTICE::Base::define_parameters(parameters);
   model::define_parameters(parameters);
 
-#if defined(UNISYS) && defined(MATSUBARA_MEAS)
+#ifdef MATSUBARA_MEAS
   parameters.define<size_t>("Nfreq", 0, "number of non-negative bosonic Matsubara frequencies n for G(k,omega_n); 0 disables measurement");
   parameters.define<size_t>("Ntau_bins", 0, "number of imaginary-time bins over [0,beta) for the direct binned G(k=0,tau) diagnostic; 0 disables measurement");
 #endif
@@ -174,6 +175,24 @@ worm::worm(parameters_type const & parameters, std::size_t seed_offset) : alps::
     throw std::runtime_error("Invalid Model \"" + ModelClassifierName + "\"");
   }
 
+  // The couplings of every site and of the bond in every neighbor slot, from
+  // the site and bond types of the lattice.
+  {
+    std::set<int> site_types, bond_types;
+    for (SiteIndex s = 0; s < Nsites; s++) {
+      site_types.insert(MyLatt->site_type(s));
+      for (size_t const d : zc[s]) bond_types.insert(MyLatt->bond_type(s, d));
+    }
+    MyModel->set_types(parameters, site_types, bond_types);
+    site_c.resize(Nsites);
+    bond_c.resize(boost::extents[Nsites][zcmax]);
+    for (SiteIndex s = 0; s < Nsites; s++) {
+      site_c[s] = MyModel->site_couplings(MyLatt->site_type(s));
+      for (size_t d = 0; d < zcmax; ++d)
+        bond_c[s][d] = (nb[s][d] != -1 ? MyModel->bond_couplings(MyLatt->bond_type(s, d)) : model::bond_coupling{0., 0.});
+    }
+  }
+
 
 #ifdef CAN_WINDOW
   if (canonical < 0)
@@ -193,7 +212,6 @@ worm::worm(parameters_type const & parameters, std::size_t seed_offset) : alps::
     // The names ALPS's older worm code (worms) uses, for pyalps scripts
     << alps::accumulators::LogBinningAccumulator<double >("Energy")
     << alps::accumulators::LogBinningAccumulator<double >("Density")
-#ifdef UNISYS
     << alps::accumulators::LogBinningAccumulator<vector<double> >("Density_Matrix")
     //<< alps::accumulators::LogBinningAccumulator<vector<double> >("Density_Matrix2")
     << alps::accumulators::LogBinningAccumulator<vector<double> >("DensDens_CorrFun")
@@ -204,9 +222,7 @@ worm::worm(parameters_type const & parameters, std::size_t seed_offset) : alps::
     << alps::accumulators::LogBinningAccumulator<vector<double> >("Greenfun_k_omega_im")
     << alps::accumulators::LogBinningAccumulator<vector<double> >("Greenfun_k0_tau_binned")
 #endif
-#endif
   ;
-#ifdef UNISYS
   hist_densmat.resize(Nsites);
   for (size_t i=0; i < hist_densmat.size(); i++) hist_densmat[i] = 0;
 
@@ -222,29 +238,28 @@ worm::worm(parameters_type const & parameters, std::size_t seed_offset) : alps::
     hist_g0tau.assign(Ntau_bins, 0.);
   }
 #endif
-#endif
   
   
   nmax = MyModel->get_nmax();
   nmin = MyModel->get_nmin();
-#ifdef UNISYS
-  site_weight_diag.resize(nmax - nmin + 1);
-  bond_weight_diag.resize(boost::extents[nmax - nmin + 1][nmax - nmin + 1]);
+  site_interaction_factor.resize(nmax - nmin + 1);
+  site_field_factor.resize(nmax - nmin + 1);
+  bond_diag_factor.resize(boost::extents[nmax - nmin + 1][nmax - nmin + 1]);
   site_weight_offdiag.resize(boost::extents[nmax - nmin + 1][nmax - nmin + 1]);
-  bond_weight_offdiag.resize(boost::extents[nmax - nmin + 1][nmax - nmin + 1][nmax - nmin + 1][nmax - nmin + 1]);
+  bond_offdiag_factor.resize(boost::extents[nmax - nmin + 1][nmax - nmin + 1][nmax - nmin + 1][nmax - nmin + 1]);
   for (StateType n = 0; n < nmax - nmin + 1; n++ ) {
-    site_weight_diag[n] = MyModel->site_weight_diag(0,n + nmin);
+    site_interaction_factor[n] = MyModel->site_interaction(n + nmin);
+    site_field_factor[n] = MyModel->site_field(n + nmin);
     for (StateType m = 0; m < nmax - nmin + 1; m++ ) {
-      bond_weight_diag[n][m] = MyModel->bond_weight_diag( 0,n + nmin, m + nmin);
-      site_weight_offdiag[n][m] = MyModel->site_weight_offdiag(0, n+nmin, m+nmin);
+      bond_diag_factor[n][m] = MyModel->bond_diag(n + nmin, m + nmin);
+      site_weight_offdiag[n][m] = MyModel->site_offdiag(n+nmin, m+nmin);
       for (StateType k = 0; k < nmax - nmin + 1; k++ ) {
         for (StateType l = 0; l < nmax - nmin + 1; l++ ) {
-          bond_weight_offdiag[n][m][k][l] = MyModel->bond_weight_offdiag(0, n+nmin, m+nmin,k+nmin,l+nmin);
+          bond_offdiag_factor[n][m][k][l] = MyModel->bond_offdiag(n+nmin, m+nmin,k+nmin,l+nmin);
         }
       }
     }
   }
-#endif
   
   state_eval.resize(MyModel->get_nmax() + 1);
   for (StateType i = MyModel->get_nmin(); i <= MyModel->get_nmax(); i++) {
@@ -321,36 +336,6 @@ void worm::initialize() {
   nrvertex = 0;
   Epot_measure = 0;
 
-#ifndef UNISYS
-  // The user must set the parameters of the Hamiltonian
-  // The user can change the code below (eg, read from a user specified file)
-  std::size_t Nbonds = MyLatt->get_Nbonds();
-  std::size_t Ns = static_cast<std::size_t>(Nsites);
-  if (ModelClassifierName == "BoseHubbard") {
-    double t_ = 1;
-    double U_ = 4;
-    double chempot_ = 0.7;
-    double V_ = 0;
-    std::vector<std::size_t> dims{Nbonds, Ns, Ns, Nbonds};
-    std::vector<double> val;
-    for (size_t i=0; i < dims[0]; i++) val.push_back(t_);
-    for (size_t i=0; i < dims[1]; i++) val.push_back(U_);
-    for (size_t i=0; i < dims[2]; i++) val.push_back(chempot_);
-    for (size_t i=0; i < dims[3]; i++) val.push_back(V_);
-    MyModel->user_set_params(val, dims);
-  }
-  else {
-    double hmag = 0;
-    double J_ = 1.;
-    double Jz = 1.; 
-    std::vector<std::size_t> dims{Nbonds, Nbonds, Ns};
-    std::vector<double> val;
-    for (size_t i=0; i < dims[0]; i++) val.push_back(J_);
-    for (size_t i=0; i < dims[1]; i++) val.push_back(Jz);
-    for (size_t i=0; i < dims[2]; i++) val.push_back(hmag);
-    MyModel->user_set_params(val, dims);
-  }
-#endif
 
 
 #ifdef CAN_WINDOW
@@ -391,9 +376,9 @@ void worm::initialize() {
   //initialize Epot_measure
   for (SiteType j = 0; j < Nsites; j++) {
     int n = dummy_it[j]->before();
-    Epot_measure +=  MyModel->site_weight_diag(j, n);
+    Epot_measure +=  site_weight_diag(j, n);
     for (size_t const &iz : zc[j])
-      Epot_measure += 0.5 * MyModel->bond_weight_diag(bond_index[j][iz], n, dummy_it[nb[j][iz]]->before());
+      Epot_measure += 0.5 * bond_weight_diag(j, iz, n, dummy_it[nb[j][iz]]->before());
   }
   
   Epot_tot = calc_potential_energy_nb() + calc_potential_energy_loc();
@@ -407,13 +392,11 @@ void worm::measure() {
   ++sweeps;
   if (sweeps < thermalization_sweeps) return;
   if (sweeps == thermalization_sweeps) {
-#ifdef UNISYS
     for (size_t i=0; i < hist_densmat.size(); i++) hist_densmat[i] = 0;
 #ifdef MATSUBARA_MEAS
     std::fill(hist_grtau_re.begin(), hist_grtau_re.end(), 0.);
     std::fill(hist_grtau_im.begin(), hist_grtau_im.end(), 0.);
     std::fill(hist_g0tau.begin(), hist_g0tau.end(), 0.);
-#endif
 #endif
     return;
   }
@@ -437,7 +420,6 @@ void worm::measure() {
     measurements["Number_of_particles_squared"] << number_of_particles * number_of_particles * 1.;
     measurements["Energy"] << Epot_measure + Ek;
     measurements["Density"] << number_of_particles * 1. / Nsites;
-#ifdef UNISYS
     // a graph has no lattice directions, and a measurement of size 0
     // cannot be saved
     if (!wsq.empty())
@@ -449,7 +431,6 @@ void worm::measure() {
     for (size_t d = 0; d < wsq.size(); ++d) n_periodic += MyLatt->is_periodic(d);
     if (n_periodic > 0)
       measurements["Stiffness"] << std::accumulate(wsq.begin(), wsq.end(), 0.) / (n_periodic * beta);
-#endif
   }
     
   if(counter[counter_tag::MEASURE2] >= Nmeasure2) {
@@ -489,7 +470,6 @@ void worm::force_reset_statistics() {
     reset(measurements["Density_Distribution"]);
     reset(measurements["Energy"]);
     reset(measurements["Density"]);
-#ifdef UNISYS
     reset(measurements["Density_Matrix"]);
     //reset(measurements["Density_Matrix2"]);
     reset(measurements["DensDens_CorrFun"]);
@@ -504,7 +484,6 @@ void worm::force_reset_statistics() {
     std::fill(hist_g0tau.begin(), hist_g0tau.end(), 0.);
 #endif
     for (size_t i=0; i < hist_densmat.size(); i++) hist_densmat[i] = 0;
-#endif
   }
   for (size_t i=0; i < statistics_tag::statistics_count; i++) {
     for (size_t j=0; j < update_tag::update_count; j++) update_statistics[i][j] = 0;
@@ -513,7 +492,7 @@ void worm::force_reset_statistics() {
   reset_statistics = 1;  // informational only, for print_params()
 }
 
-#if defined(UNISYS) && defined(MATSUBARA_MEAS)
+#ifdef MATSUBARA_MEAS
 namespace {
 // Naive O(n^2) DFT (forward exponent: -2πi k n / N), used when n is not a
 // power of 2. Lattice sizes here are small (worm diagram cost dominates),
@@ -600,7 +579,6 @@ bool worm::periodic_bravais(size_t maxdim) const {
 }
 
 void worm::measure_corrfun() {
-#ifdef UNISYS
   //Corrfun is only measured for periodic boundary conditions
   if (!periodic_bravais(3)) return;
   vector<double> hist_dd(hist_densmat.size(), 0.);
@@ -663,12 +641,10 @@ void worm::measure_corrfun() {
     measurements["Greenfun_k0_tau_binned"] << g0tau;
   }
 #endif
-#endif
 }
 
 
 void worm::measure_density_matrix() {
-#ifdef UNISYS
   if (!periodic_bravais(3)) return;
   size_t dd = MyLatt->relNumbering(worm_head_it->link(), worm_tail_it->link());
   if (dd) {
@@ -691,12 +667,10 @@ void worm::measure_density_matrix() {
       }
     }
   }
-#endif
 }
 
 #ifdef MATSUBARA_MEAS
 void worm::measure_Gktau() {
-#ifdef UNISYS
   if (Nfreq == 0) return;
   if (!periodic_bravais(2)) return;
   // r = r_tail - r_head, consistent with measure_density_matrix convention
@@ -715,11 +689,9 @@ void worm::measure_Gktau() {
     hist_grtau_re[r * Nfreq + n] += std::cos(phase) * inv_Cworm;
     hist_grtau_im[r * Nfreq + n] += std::sin(phase) * inv_Cworm;
   }
-#endif
 }
 
 void worm::measure_G0tau() {
-#ifdef UNISYS
   if (Ntau_bins == 0) return;
   if (!periodic_bravais(2)) return;
   // Direct G(k=0,tau) estimator: sum over all r with equal weight (no
@@ -733,7 +705,6 @@ void worm::measure_G0tau() {
   size_t index = static_cast<size_t>(fractpart * hist_g0tau.size());
   if (index >= hist_g0tau.size()) throw std::runtime_error("index in measure_G0tau is out of bounds ");
   hist_g0tau[index] += 1./(C_worm);
-#endif
 }
 #endif
 
@@ -918,11 +889,7 @@ double worm::calc_potential_energy_loc() {
     int n1 = it1->before();
     for (;;) {
       dt = it1->time() - t_old;
-#ifdef UNISYS
-      En += site_weight_diag[n1 - nmin] * dt;
-#else
-      En += MyModel->site_weight_diag(isite, n1) * dt;
-#endif
+      En += site_weight_diag(isite, n1) * dt;
       
       n1 = it1->after();
       t_old = it1->time();
@@ -949,21 +916,13 @@ double worm::calc_potential_energy_nb() {
           if (it2 == operator_string[jsite].end()) break;
           if (it2->time() > it1->time()) break;
           dt = it2->time() - t_old;
-#ifdef UNISYS
-          En += bond_weight_diag[ n1][ n2] * dt;
-#else
-          En += MyModel->bond_weight_diag(bond_index[isite][ iz], n1, n2) * dt;
-#endif
+          En += bond_weight_diag(isite, iz, n1, n2) * dt;
           t_old = it2->time();
           n2 = it2->after();
           ++it2;
         }
         dt = it1->time() - t_old;
-#ifdef UNISYS
-        En += bond_weight_diag[n1][ n2] * dt;
-#else
-        En += MyModel->bond_weight_diag(bond_index[isite][ iz], n1, n2) * dt;
-#endif
+        En += bond_weight_diag(isite, iz, n1, n2) * dt;
         n1 = it1->after();
         t_old = it1->time();
         ++it1;
@@ -975,23 +934,16 @@ double worm::calc_potential_energy_nb() {
 }
 
 
-double worm::calc_potential_energy_measure([[maybe_unused]] bool with_chem_pot)
+double worm::calc_potential_energy_measure(bool with_chem_pot)
 {
   double En = 0.;
   for (SiteType j = 0; j < Nsites; j++) {
     int n = dummy_it[j]->before();
     
-#ifdef UNISYS
-    En += site_weight_diag[n];
+    En += site_weight_diag(j, n, with_chem_pot);
     for (size_t const& iz : zc[j]) {
-      En += 0.5 * bond_weight_diag[n][dummy_it[nb[j][iz]]->before()];
+      En += 0.5 * bond_weight_diag(j, iz, n, dummy_it[nb[j][iz]]->before());
     }
-#else
-    En +=  MyModel->site_weight_diag(j, n, with_chem_pot) ;
-    for (size_t const &iz : zc[j]) {
-      En += 0.5 * MyModel->bond_weight_diag(bond_index[j][iz], n, dummy_it[nb[j][iz]]->before());
-    }
-#endif
   }
   return (En);
 }

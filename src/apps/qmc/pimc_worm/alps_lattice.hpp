@@ -107,6 +107,7 @@ struct alps_lattice {
         // slot in a site's neighbor list, filled from both ends of each bond.
         std::vector<std::pair<size_t, std::pair<size_t, size_t>>> bonds;
         std::vector<std::array<int, dim>> crossing;
+        std::vector<int> bond_types;
         for (auto b = g.bonds(); b.first != b.second; ++b.first) {
             size_t const s = g.source(*b.first), t = g.target(*b.first);
             if (s == t)
@@ -116,12 +117,15 @@ struct alps_lattice {
             for (size_t d = 0; d < dim_; ++d) cr[d] = bc.crosses(d);
             bonds.push_back({static_cast<size_t>(g.index(*b.first)), {s, t}});
             crossing.push_back(cr);
+            bond_types.push_back(static_cast<int>(g.bond_type(*b.first)));
         }
         std::vector<size_t> order(bonds.size());
         for (size_t i = 0; i < order.size(); ++i) order[i] = i;
         std::sort(order.begin(), order.end(), [&](size_t i, size_t j) { return bonds[i].first < bonds[j].first; });
 
         sites_.assign(Nsites, std::vector<neighbor>());
+        site_types_.resize(Nsites);
+        for (size_t s = 0; s < Nsites; ++s) site_types_[s] = static_cast<int>(g.site_type(g.site(s)));
         for (size_t const i : order) {
             size_t const s = bonds[i].second.first, t = bonds[i].second.second;
             BondType const key = s < t ? BondType(s, t) : BondType(t, s);
@@ -135,8 +139,8 @@ struct alps_lattice {
             Direction w = Direction::Zero();
             for (size_t d = 0; d < dim_; ++d)
                 w[d] = offset_[t][d] - offset_[s][d] + crossing[i][d] * static_cast<int>(extent_[d]);
-            add_neighbor(s, t, BondIndices_.at(key), w);
-            add_neighbor(t, s, BondIndices_.at(key), -w);
+            add_neighbor(s, t, BondIndices_.at(key), bond_types[i], w);
+            add_neighbor(t, s, BondIndices_.at(key), bond_types[i], -w);
         }
         for (size_t s = 0; s < Nsites; ++s) {
             // INSERTKINK picks one of the site's bonds; it has none to pick.
@@ -177,6 +181,11 @@ struct alps_lattice {
     }
     DirectionIndex get_opposite_direction(SiteIndex s1, SiteIndex s2) const {return get_direction(s2, s1);}
     BondIndex get_bond_index(SiteIndex s, DirectionIndex dir) const {return sites_.at(s).at(dir).bond;}
+
+    // The ALPS site and bond types, which select the couplings (t0, t1, ...).
+    // They are those of the unit cell, the same in every cell.
+    int site_type(SiteIndex s) const {return site_types_.at(s);}
+    int bond_type(SiteIndex s, DirectionIndex dir) const {return sites_.at(s).at(dir).type;}
 
     // Winding of a hop from s along direction dir, as directions()[dir] in lattice.hpp.
     Direction winding_vector(SiteIndex s, DirectionIndex dir) const {return sites_.at(s).at(dir).winding;}
@@ -239,11 +248,12 @@ private:
     struct neighbor {
         SiteIndex site;
         BondIndex bond;
+        int type;
         Direction winding;
     };
 
-    void add_neighbor(size_t s, size_t t, BondIndex bond, Direction const& w) {
-        sites_[s].push_back({static_cast<SiteIndex>(t), bond, w});
+    void add_neighbor(size_t s, size_t t, BondIndex bond, int type, Direction const& w) {
+        sites_[s].push_back({static_cast<SiteIndex>(t), bond, type, w});
     }
 
     std::string name_;
@@ -254,5 +264,6 @@ private:
     std::vector<bool> periodic_;
     std::vector<std::array<int, dim>> offset_;
     std::vector<std::vector<neighbor>> sites_;
+    std::vector<int> site_types_;
     std::map<BondType, BondIndex> BondIndices_; //without double counting
 };

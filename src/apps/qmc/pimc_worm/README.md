@@ -84,12 +84,27 @@ It has no lattice directions, so `Winding_number_squared` and `Stiffness` are
 not measured, as the start-up output says; every site needs at least one
 bond.
 
+The couplings can depend on the site and bond types of the lattice or graph:
+`t_hop1` is the hopping of bonds of type 1, `U_on0` the interaction of sites
+of type 0 (`t_hop#`, `V_nn#`, `U_on#`, `mu#`; `Jpm#`, `Jzz#`, `h#` for XXZ),
+or with ALPS names `t1`, `U0`, and `t'` and `V'` for bond type 1. A type
+without a value of its own takes the untyped one (`t_hop`, `t`), where ALPS's
+`boson Hubbard` gives bond types from 1 on hopping 0: on ALPS's `ladder`,
+whose rungs are bond type 1, `t = 1` alone gives `pimc_worm` hopping 1 on the
+rungs where `worms` has none. A typed coupling given for some types needs
+the untyped one given as well when other types have none of their own, rather
+than leaving them `pimc_worm`'s defaults (`t_hop = 1`, `U_on = 4`, ...). The
+start-up output lists the coupling of every type. A nonzero typed coupling
+for a type the lattice does not have is refused (0, as in a generic `t' = 0`,
+is accepted), and so is a negative hopping (`t_hop`, `Jpm`), which would give
+negative weights. The other programs have one site and one bond type: they
+take `t0`, `t1`, ... only if all are equal, and with `t` or `t0`.
+
 | CMake option | Default | Effect |
 |---|---|---|
 | `PIMC_WORM_LATTICES` | all | Lattices to build: `chain`, `square`, `cubic`, `ladder`, `triangular`, `honeycomb`, `alps` |
 | `PIMC_WORM_ZCMAX` | `6` | `pimc_worm_alps`: largest number of neighbors of a site |
 | `PIMC_WORM_DSTRUC` | `LIST` | Diagram data structure: `AVL`, `LIST` or `LIST_STACK` |
-| `PIMC_WORM_UNIFORM` | `ON` | Uniform parameters; `OFF` for site- and bond-dependent ones |
 | `PIMC_WORM_CWINDOW` | `OFF` | Canonical window for the Green's function |
 | `PIMC_WORM_MATSUBARA` | `OFF` | `G(k, omega_n)` and binned `G(k=0, tau)` measurements |
 | `PIMC_WORM_DEBUG` | `OFF` | Check the configuration after every update |
@@ -141,9 +156,10 @@ data = pyalps.loadMeasurements(pyalps.getResultFiles(prefix='parm'), 'Stiffness'
 |---|---|
 | `MODEL = "boson Hubbard"` | `model = "BoseHubbard"` |
 | `T` | `beta` = 1/`T` |
-| `t`, or `t0`, `t1`, ... if all equal | `t_hop` |
-| `V`, or `V0`, `V1`, ... if all equal | `V_nn` |
-| `U`, `Nmax`, `mu` | `U_on`, `nmax`, `mu` |
+| `t`, `t0`, `t1` or `t'`, ... | `t_hop`, `t_hop0`, `t_hop1`, ... in `pimc_worm_alps`; the others take them only if all equal, as `t_hop` |
+| `V`, `V0`, `V1` or `V'`, ... | `V_nn`, `V_nn0`, `V_nn1`, ..., as for `t` |
+| `U`, `U0`, ..., `mu`, `mu0`, ... | `U_on`, `U_on0`, ..., `mu`, `mu0`, ... |
+| `Nmax` | `nmax` |
 | `SWEEPS`, `THERMALIZATION`, `SEED` | `sweeps`, `thermalization`, `seed` |
 | `LATTICE`, `L`, `W`, `H` | `Lx`, `Ly`, `Lz` of `pimc_worm_<lattice>`, whose `LATTICE` must match (`"square lattice"` for `pimc_worm_square`) and which refuse a `GRAPH`; `pimc_worm_alps` reads them itself |
 
@@ -156,8 +172,7 @@ ALPS's older `worm`: `Energy` (= `Total_Energy`), `Density`
 (= `Number_of_particles` / number of sites) and `Stiffness`
 = Σ_d ⟨W_d²⟩ / (d β), with `W_d` the winding numbers and `d` the number of
 periodic directions. `Stiffness` is the superfluid stiffness in two
-dimensions; multiply it by L^(2-d) otherwise. Like `Winding_number_squared` it
-is measured with `PIMC_WORM_UNIFORM=ON`. It equals `worm`'s on fully periodic
+dimensions; multiply it by L^(2-d) otherwise. It equals `worm`'s on fully periodic
 lattices; with open directions `worm` divides by the lattice dimension
 instead. `pimc_worm_honeycomb` takes the winding numbers along worm's
 primitive vectors, which differ from ALPS's, so its `Stiffness` differs from
@@ -179,8 +194,10 @@ the MPI ranks. `test/open_chain_test.cpp` runs a soft-core
 Bose-Hubbard chain with open boundaries for about 20 s and compares its
 energies and particle number with exact diagonalization; sites with fewer
 neighbors are where the `DELETEKINK` fix matters. `test/graph_test.cpp` runs
-`pimc_worm_alps` on a four-site `GRAPH` against exact diagonalization and
-saves its results and checkpoint. All five are registered
+`pimc_worm_alps` on a four-site `GRAPH` against exact diagonalization, once
+with one coupling for all bonds and once with couplings by bond and site
+type, saves its results and checkpoint, and checks that a resumed run keeps
+the typed couplings and that impossible ones are refused. All five are registered
 with CTest when `ALPS_BUILD_TESTING=ON`; with `ALPS_ENABLE_MPI=ON`,
 `test/mpi_checkpoints.cmake` also runs `pimc_worm_chain_mpi` on four ranks
 with frequent checkpoints and requires one checkpoint file per rank:

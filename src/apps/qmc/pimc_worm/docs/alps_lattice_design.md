@@ -1,7 +1,8 @@
 # pimc_worm on ALPS lattices: design notes
 
-Status: step 1 of section 6 is implemented (`alps_lattice.hpp`,
-`pimc_worm_alps`, `test/lattice_test.cpp`); the rest is a proposal. The
+Status: steps 1 and 4 of section 6 are implemented (`alps_lattice.hpp`,
+`pimc_worm_alps`, `test/lattice_test.cpp`; couplings by site and bond type,
+`UNISYS` removed, section 3); the rest is a proposal. The
 ALPS interfaces it names are those of ALPS 3.1.0.
 Feedback from the ALPS developers:
 the models (Bose-Hubbard, XXZ) stay hard-coded in `model.hpp`; the lattice
@@ -93,7 +94,7 @@ is adopted later:
 - Winding numbers and the superfluid stiffness need periodic boundaries along
   the Bravais vectors, not translation invariance: hopping and potential terms
   may break it (disorder, superlattices, traps) and the estimator stays valid.
-  Gate it on the periodic directions only, never on homogeneity or `UNISYS`.
+  Gate it on the periodic directions only, never on homogeneity.
 - Open directions have no wrapping bonds, so their winding is zero; measure
   only the periodic components and normalize the stiffness by their number.
   The `Stiffness` observable already does this; `Winding_number_squared`
@@ -109,8 +110,8 @@ is adopted later:
   number on a 4-site graph against ED.
   A site without bonds is refused, since `INSERTKINK` must pick one of its
   bonds.
-- The winding estimator is currently compiled only with `UNISYS`, but it does
-  not need uniform couplings; it can be measured always.
+- The winding estimator no longer depends on uniform couplings: since
+  `UNISYS` was removed it is always measured.
 
 ### 2.4 Distances and correlation functions
 
@@ -133,7 +134,28 @@ map through the distance labels instead.
 
 ## 3. `UNIFORM` and the coupling back into the model
 
-`UNISYS` currently decides three separate things at compile time:
+Implemented (step 4): one code path. `UNISYS` and the CMake option
+`PIMC_WORM_UNIFORM` are gone (`PIMC_WORM_UNIFORM=OFF` in a build cache stops
+CMake with a message), and so is the hard-coded `user_set_params()` block.
+The model gives occupation-number factors shared by all sites and bonds and
+the couplings of each site and bond type (`model.hpp`); `worm` keeps one
+coupling record per site (`site_c[s]`: interaction, field) and one per
+neighbor slot (`bond_c[s][dir]`: diagonal, off-diagonal), so the updates read
+a coupling by the same `[s][dir]` index as `nb`. The records sit in their own
+arrays, not in the `nb` entries themselves: that would have changed every use
+of `nb`, for at most the few percent of section 3.1. With one coupling for
+all bonds the runs are bit-identical to the old `UNISYS` build (four fixed-seed
+runs: Bose-Hubbard on square, honeycomb and an open chain, XXZ on square; the
+same final configuration and measurements). `t_hop1`, `U_on0`, ... (ALPS: `t1`,
+`t'`, `U0`, ...) give a type its own value, the untyped name is the default
+(it must be given when typed values leave a type without one), a nonzero
+typed value for a type the lattice does not have is refused, and so is a
+negative off-diagonal coupling (below). The translation-invariant estimators
+are always measured: ALPS's site and bond types are those of the unit cell,
+so typed couplings keep the translation symmetry. Disorder (step 5) will
+need the run-time gate below.
+
+Before, `UNISYS` decided three separate things at compile time:
 
 1. **Where couplings come from:** scalars from the parameters, or per-site and
    per-bond vectors filled by `user_set_params()` from values hard-coded in
@@ -143,7 +165,8 @@ map through the distance labels instead.
    Measured today the difference is at most about 5 % (section 3.1).
 3. **Which measurements exist:** the translation-invariant ones only with `UNISYS`.
 
-Proposal:
+Proposal (the first, third and fifth items are implemented, the fifth as a
+refusal of negative off-diagonal couplings, without the bipartite gauge):
 
 - **Couplings indexed by ALPS site and bond types.** The model stays hard-coded,
   but each coupling has a value per type: `t_hop`, `V_nn`, `Jxy`, `Jzz` per bond
@@ -229,7 +252,7 @@ now plus one multiplication. A disordered system reads nothing extra.
   lattices as: `chain` -> `chain lattice`, `square` -> `square lattice`,
   `cubic` -> `simple cubic lattice`, `ladder` -> `ladder`,
   `triangular` -> `triangular lattice`, `honeycomb` -> `honeycomb lattice`.
-- `PIMC_WORM_LATTICES` and `PIMC_WORM_UNIFORM` disappear; Eigen is no longer
+- `PIMC_WORM_LATTICES` disappears (`PIMC_WORM_UNIFORM` already has); Eigen is no longer
   required.
 - The test parameter files are rewritten accordingly.
 
@@ -280,6 +303,8 @@ it must provide before the switch:
   ...), where an unset type falls back to the untyped value rather than to
   zero. ALPS's `boson Hubbard` defaults unset `t#` to zero, which on
   `honeycomb lattice` (three bond types) silently gives `t1 = t2 = 0`.
+  Done for `pimc_worm_alps` (`t#`, `t'`, `V#`, `V'`, `U#`, `mu#`), tested on a
+  typed graph against ED; XXZ's ALPS names (`spin` model) are still missing.
 - Inhomogeneous and disordered couplings (section 3).
 - The measurements `worms` reports (energies, densities, correlations,
   winding and stiffness), with names mapped in the docs. `worms` has no
@@ -297,14 +322,11 @@ it must provide before the switch:
    keep `UNISYS` and one `ZC` per build. Validate (5.1, 5.2).
 2. `ZC` dispatch, one executable.
 3. Correlation functions on ALPS distance classes; update `compare.py`.
-4. Type-indexed coupling tables; remove `UNISYS`.
+4. Type-indexed coupling tables; remove `UNISYS`. Done.
 5. Disorder input from a file.
 
 ## 7. Open questions
 
-- Parameter names for type-dependent couplings: `alps_input.hpp` already
-  reads ALPS's `t0`, `t1`, ... (`V0`, ...) and accepts them while they are all
-  equal; step 4 can give them their per-type meaning, falling back to `t`.
 - Both name sets are kept: `alps_input.hpp` translates the ALPS names
   (`T`, `t`, `U`, `L`, ...) to `pimc_worm`'s (`beta`, `t_hop`, `U_on`, `Lx`, ...)
   before the parameters are defined, so `.ini` files keep working and pyalps

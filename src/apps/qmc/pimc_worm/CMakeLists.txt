@@ -16,7 +16,6 @@ set(PIMC_WORM_ZCMAX 6 CACHE STRING
 set(PIMC_WORM_DSTRUC LIST CACHE STRING
   "pimc_worm diagram data structure: AVL, LIST or LIST_STACK")
 set_property(CACHE PIMC_WORM_DSTRUC PROPERTY STRINGS AVL LIST LIST_STACK)
-option(PIMC_WORM_UNIFORM "pimc_worm: uniform site and bond parameters" ON)
 option(PIMC_WORM_CWINDOW "pimc_worm: canonical window for the Green's function" OFF)
 option(PIMC_WORM_MATSUBARA "pimc_worm: G(k,omega_n) and binned G(k=0,tau) measurements" OFF)
 option(PIMC_WORM_DEBUG "pimc_worm: check the configuration after every update" OFF)
@@ -32,8 +31,12 @@ if(NOT PIMC_WORM_DSTRUC MATCHES "^(AVL|LIST|LIST_STACK)$")
   message(FATAL_ERROR "Unknown PIMC_WORM_DSTRUC ${PIMC_WORM_DSTRUC}")
 endif()
 set(_pimc_worm_definitions DSTRUC_${PIMC_WORM_DSTRUC})
-if(PIMC_WORM_UNIFORM)
-  list(APPEND _pimc_worm_definitions UNISYS)
+# PIMC_WORM_UNIFORM=OFF selected per-site and per-bond couplings hard-coded in
+# worm.cpp; the couplings are now set per site and bond type at run time.
+if(DEFINED PIMC_WORM_UNIFORM AND NOT PIMC_WORM_UNIFORM)
+  message(FATAL_ERROR "PIMC_WORM_UNIFORM was removed: pimc_worm sets its couplings per site and bond "
+    "type at run time (t_hop0, t_hop1, ...; see src/apps/qmc/pimc_worm/README.md). "
+    "Remove PIMC_WORM_UNIFORM from the build cache (cmake -U PIMC_WORM_UNIFORM).")
 endif()
 if(PIMC_WORM_CWINDOW)
   list(APPEND _pimc_worm_definitions CAN_WINDOW)

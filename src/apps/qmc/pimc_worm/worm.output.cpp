@@ -12,11 +12,6 @@
 #include "worm.hpp"
 
 void worm::print_params(std::ostream& os) const {
-#ifdef UNISYS
-  os << "# config : UNIFORM                                  : yes\n";
-#else
-  os << "# config : UNIFORM                                  : no\n";
-#endif
 #ifdef CAN_WINDOW
   os << "# config : CWINDOW                                  : yes\n";
 #else
@@ -44,7 +39,6 @@ void worm::print_params(std::ostream& os) const {
   
   MyLatt->print_name(os);
   MyLatt->print_params(os);
-#ifdef UNISYS
   // Winding numbers need periodic lattice directions, not translation symmetry.
   size_t n_periodic = 0;
   for (size_t d = 0; d < MyLatt->get_dim(); ++d) n_periodic += MyLatt->is_periodic(d);
@@ -52,7 +46,6 @@ void worm::print_params(std::ostream& os) const {
     os << "# no lattice directions (a graph): Winding_number_squared and Stiffness are not measured\n";
   else if (n_periodic == 0)
     os << "# no periodic lattice directions: Stiffness is not measured, the winding numbers are zero\n";
-#endif
   MyModel->print_params(os);
   
 }
@@ -107,7 +100,6 @@ void worm::save(alps::hdf5::archive & ar) const {
   ar["checkpoint/configuration/nrvertex"] << nrvertex;
   ar["checkpoint/configuration/nr_of_particles"] << number_of_particles;
   ar["checkpoint/configuration/state"] << state;
-#ifdef UNISYS
   ar["checkpoint/configuration/hist_densmat"] << hist_densmat;
 #ifdef MATSUBARA_MEAS
   if (Nfreq > 0) {
@@ -127,7 +119,6 @@ void worm::save(alps::hdf5::archive & ar) const {
     ar["checkpoint/greenfun_kw/matsubara_freqs"] << freqs;
     ar["checkpoint/greenfun_kw/flat_index_convention"] << std::string("k_idx * Nfreq + n");
   }
-#endif
 #endif
 
 }
@@ -168,14 +159,12 @@ void worm::load(alps::hdf5::archive & ar) {
   ar["checkpoint/configuration/nrvertex"] >> nrvertex;
   ar["checkpoint/configuration/nr_of_particles"] >> number_of_particles;
   ar["checkpoint/configuration/state"] >> state;
-#ifdef UNISYS
   ar["checkpoint/configuration/hist_densmat"] >> hist_densmat;
 #ifdef MATSUBARA_MEAS
   if (Nfreq > 0) {
     ar["checkpoint/configuration/hist_grtau_re"] >> hist_grtau_re;
     ar["checkpoint/configuration/hist_grtau_im"] >> hist_grtau_im;
   }
-#endif
 #endif
 
   std::istringstream engine_ss(engine_str);

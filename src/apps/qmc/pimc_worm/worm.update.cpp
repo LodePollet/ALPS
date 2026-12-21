@@ -90,7 +90,6 @@ void worm::update() {
     }
     else {
       mG += 1.;
-#ifdef UNISYS
       if (sweeps >= thermalization_sweeps) {
         if (worm_meas_densmat) measure_density_matrix();
 #ifdef MATSUBARA_MEAS
@@ -100,7 +99,6 @@ void worm::update() {
         }
 #endif
       }
-#endif
     }
   } while (!worm_diag);
 
@@ -147,17 +145,9 @@ int worm::INSERTWORM() {
   int worm_dir = ( (rnd(MyGenerator) < 0.5) ? 1 : -1 );
   StateType n_out = cycle_it->before();
   StateType n_mid = n_out + ((rnd(MyGenerator) < 0.5) ? 1 : -1);
-#ifdef UNISYS
   if (!range_check(n_mid)) return impossible;
-#else
-  if ( MyModel->range_fail(n_mid) ) return impossible;
-#endif
   
-#ifdef UNISYS
   double wgt = site_weight_offdiag[n_out][ n_mid];
-#else
-  double wgt = MyModel->site_weight_offdiag(isite, n_out, n_mid);
-#endif
   
   double ratio =  2* C_NBW * Nsites * beta * wgt * wgt * update_prob[glueworm] / update_prob[insertworm];
 
@@ -567,23 +557,12 @@ int worm::INSERTKINK() {
   cout << "INSERTKINK : n_up" << n_up << "\tn_down" << n_down << "\tnbs_out " << nbs_out << "\tnbs_mid " << nbs_mid << "\n";
 #endif
   
-#ifdef UNISYS
   if (!range_check(nbs_mid)) return impossible;
-#else
-  if (MyModel->range_fail(nbs_mid)) return impossible;
-#endif
     
     
-#ifdef UNISYS
   double weight_old = site_weight_offdiag[n_down][ n_up];
-  double weight_new = (dir == 1 ? bond_weight_offdiag[n_down][ n_up][ nbs_out][ nbs_mid] : bond_weight_offdiag[ n_down][ n_up][ nbs_mid][ nbs_out] );
+  double weight_new = (dir == 1 ? bond_weight_offdiag(isite, nbs, n_down, n_up, nbs_out, nbs_mid) : bond_weight_offdiag(isite, nbs, n_down, n_up, nbs_mid, nbs_out) );
   weight_new *= site_weight_offdiag[nbs_mid][ nbs_out];
-#else
-  BondIndex b = bond_index[isite][ nbs];
-  double weight_old = MyModel->site_weight_offdiag(isite, n_down, n_up);
-  double weight_new = (dir == 1 ? MyModel->bond_weight_offdiag(b, n_down, n_up, nbs_out, nbs_mid) : MyModel->bond_weight_offdiag(b, n_down, n_up, nbs_mid, nbs_out) );
-  weight_new *= MyModel->site_weight_offdiag(adj_site, nbs_mid, nbs_out);
-#endif
     
   double ratio = 2 * zc[isite].size() * weight_new /weight_old * update_prob[deletekink] / (update_prob[insertkink]);
   
@@ -689,14 +668,8 @@ int worm::DELETEKINK() {
   StateType n_B_link = itlink->before();                              // occupancy on kink before the hopping event on the linked site
   
   // weight of tunneling element
-#ifdef UNISYS
-  double weight_old = bond_weight_offdiag[it->before()][ it->after()][ n_B_link][ n_A_link] * site_weight_offdiag[worm_head_it->before()][ worm_head_it->after() ];
+  double weight_old = bond_weight_offdiag(isite, linkdir, it->before(), it->after(), n_B_link, n_A_link) * site_weight_offdiag[worm_head_it->before()][ worm_head_it->after() ];
   double weight_new = site_weight_offdiag[n_B_link][ n_A_link];
-#else
-  BondIndex b = bond_index[isite][linkdir];               // bond index of the kink
-  double weight_old = MyModel->bond_weight_offdiag(b, it->before(), it->after(), n_B_link, n_A_link) * MyModel->site_weight_offdiag(isite, worm_head_it->before(), worm_head_it->after() );
-  double weight_new = MyModel->site_weight_offdiag(adj_site, n_B_link, n_A_link);
-#endif
     
   // The reverse move is an INSERTKINK from adj_site, where the worm head
   // lands, which picks this bond with probability 1/zc[adj_site]; with open
@@ -752,21 +725,12 @@ void worm::PASS_DUMMY(const int dir, const SiteType isite) {
 #endif
 
   auto update_internal_variables = [&] (StateType old_dens, StateType new_dens) {
-#ifdef UNISYS
-    double Ep_substract = site_weight_diag[old_dens];
-    double Ep_add = site_weight_diag[new_dens];
+    double Ep_substract = site_weight_diag(isite, old_dens);
+    double Ep_add = site_weight_diag(isite, new_dens);
     for (size_t const& iz : zc[isite]) {
-      Ep_substract += bond_weight_diag[old_dens][dummy_it[nb[isite][iz]]->before()];
-      Ep_add += bond_weight_diag[new_dens][dummy_it[nb[isite][iz]]->before()];
+      Ep_substract += bond_weight_diag(isite, iz, old_dens, dummy_it[nb[isite][iz]]->before());
+      Ep_add += bond_weight_diag(isite, iz, new_dens, dummy_it[nb[isite][iz]]->before());
     }
-#else
-    double Ep_substract = MyModel->site_weight_diag(isite, old_dens);
-    double Ep_add = MyModel->site_weight_diag(isite, new_dens);
-    for (size_t const &iz : zc[isite]) {
-      Ep_substract += MyModel->bond_weight_diag(bond_index[isite][iz], old_dens, dummy_it[nb[isite][iz]]->before());
-      Ep_add += MyModel->bond_weight_diag(bond_index[isite][iz], new_dens, dummy_it[nb[isite][iz]]->before());
-    }
-#endif
 
     Epot_measure += Ep_add;
     Epot_measure -= Ep_substract;
@@ -843,14 +807,8 @@ int worm::PASSINTERACTION(const int dir, const Diagram_type::iterator it) {
     cout << "PASSINTERACTION accepted.\n";
 #endif
     
-#ifdef UNISYS
-    double wgt_old = site_weight_offdiag[n_O][ n_B] * bond_weight_offdiag[n_B][ n_A][ n_B_link][ n_A_link];
-    double wgt_new = site_weight_offdiag[n_B][ n_A] * bond_weight_offdiag[n_O][ n_B][ n_B_link][ n_A_link];
-#else
-    BondIndex b = bond_index[isite][linkdir];               // bond index of the kink
-    double wgt_old = MyModel->site_weight_offdiag(isite, n_O, n_B) * MyModel->bond_weight_offdiag(b, n_B, n_A, n_B_link, n_A_link);
-    double wgt_new = MyModel->site_weight_offdiag(isite, n_B, n_A) * MyModel->bond_weight_offdiag(b, n_O, n_B, n_B_link, n_A_link);
-#endif
+    double wgt_old = site_weight_offdiag[n_O][ n_B] * bond_weight_offdiag(isite, linkdir, n_B, n_A, n_B_link, n_A_link);
+    double wgt_new = site_weight_offdiag[n_B][ n_A] * bond_weight_offdiag(isite, linkdir, n_O, n_B, n_B_link, n_A_link);
     
     double ratio = wgt_new / wgt_old;
     if (Metropolis(ratio)) {
@@ -878,15 +836,9 @@ int worm::PASSINTERACTION(const int dir, const Diagram_type::iterator it) {
   }
   else { // dir == -1
     StateType n_O = worm_head_it->after();
-#ifdef UNISYS
-    double wgt_old = site_weight_offdiag[n_A][ n_O] * bond_weight_offdiag[n_B][ n_A][ n_B_link][ n_A_link];
-    double wgt_new = site_weight_offdiag[n_B][ n_A] * bond_weight_offdiag[n_A][ n_O][ n_B_link][ n_A_link];
+    double wgt_old = site_weight_offdiag[n_A][ n_O] * bond_weight_offdiag(isite, linkdir, n_B, n_A, n_B_link, n_A_link);
+    double wgt_new = site_weight_offdiag[n_B][ n_A] * bond_weight_offdiag(isite, linkdir, n_A, n_O, n_B_link, n_A_link);
     
-#else
-    BondIndex b = bond_index[isite][linkdir];               // bond index of the kink
-    double wgt_old = MyModel->site_weight_offdiag(isite, n_A, n_O) * MyModel->bond_weight_offdiag(b, n_B, n_A, n_B_link, n_A_link);
-    double wgt_new = MyModel->site_weight_offdiag(isite, n_B, n_A) * MyModel->bond_weight_offdiag(b, n_A, n_O, n_B_link, n_A_link);
-#endif
     double ratio = wgt_new / wgt_old;
   
     if (Metropolis(ratio)) {
@@ -949,11 +901,7 @@ int worm::GLUEWORM() {
     std::cerr << "Really strange n_mid in GLUEWORM : " << it_upper->before() << "\t" << it_lower->after() << "\n";
     return impossible;
   }
-#ifdef UNISYS
   double wgt = site_weight_offdiag[n_out][ n_mid];
-#else
-  double wgt = MyModel->site_weight_offdiag(isite, n_out, n_mid);
-#endif
   
   double ratio = 2 * C_NBW * Nsites * beta * wgt * wgt*  update_prob[glueworm] / update_prob[insertworm];
   

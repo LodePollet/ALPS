@@ -100,6 +100,11 @@ struct lattice {
     DirectionIndex get_opposite_direction(SiteIndex s1, SiteIndex s2) const {
         return BondDirections.at(std::make_pair(s2,s1));
     }
+    // Site and bond types, which select the couplings (t0, t1, ...): one of
+    // each on these lattices, as alps_lattice reads them for ALPS lattices.
+    int site_type(SiteIndex) const {return 0;}
+    int bond_type(SiteIndex, DirectionIndex) const {return 0;}
+
     BondIndex get_bond_index(SiteIndex s, DirectionIndex dir) const {
         SiteIndex other = sites.at(s).at(dir);
         BondType bond = s < other ? BondType(s, other) : BondType(other, s);

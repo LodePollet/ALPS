@@ -134,39 +134,39 @@ public :
      return (false);
    }
 
+  // The weights: a coupling of the site or bond (site_c, bond_c) times an
+  // occupation-number factor shared by all sites and bonds (model.hpp).
+  double site_weight_diag(const SiteIndex s, const StateType n, const bool field = true) const {
+    model::site_coupling const& c = site_c[s];
+    double w = c.interaction * site_interaction_factor[n - nmin];
+    if (field) w += c.field * site_field_factor[n - nmin];
+    return w;
+  }
+  double bond_weight_diag(const SiteIndex s, const size_t dir, const StateType n, const StateType m) const {
+    return bond_c[s][dir].diag * bond_diag_factor[n - nmin][m - nmin];
+  }
+  double bond_weight_offdiag(const SiteIndex s, const size_t dir, const StateType n1, const StateType n2,
+                             const StateType m1, const StateType m2) const {
+    return bond_c[s][dir].offdiag * bond_offdiag_factor[n1 - nmin][n2 - nmin][m1 - nmin][m2 - nmin];
+  }
+
   double Diag_energy(const SiteIndex s, const StateType n, const size_t dir, const size_t m) {
-#ifdef UNISYS
-    double d = site_weight_diag[n-nmin];
+    double d = site_weight_diag(s, n);
     if (nb[s][dir] != -1)
-        d  += bond_weight_diag[n-nmin][m-nmin];
+        d += bond_weight_diag(s, dir, n, m);
     return d;
-#else
-    double d = MyModel->site_weight_diag(s,n);
-    if (nb[s][dir] != -1)
-        d += MyModel->bond_weight_diag( bond_index[s][dir],n, m);
-    return d;
-#endif
   }
 
   double Diag_energy(const SiteIndex s, const StateType n, const vector<StateType>& snb) {
-#ifdef UNISYS
-    double d = site_weight_diag[n - nmin];
+    double d = site_weight_diag(s, n);
     for (size_t m=0 ; m < snb.size(); m++) {
         if (nb[s][m] != -1)
-            d += bond_weight_diag[n-nmin][snb[m]-nmin];
+            d += bond_weight_diag(s, m, n, snb[m]);
     }
     return d;
-#else
-    double d = MyModel->site_weight_diag(s,n);
-    for (size_t i=0 ; i < snb.size(); i++) {
-        if (nb[s][i] != -1)
-            d+= MyModel->bond_weight_diag( bond_index[s][i],n, snb[i]);
-    }
-    return d;
-#endif
   }
-  
- 
+
+
   //void reset_measurements();
   void force_reset_statistics();
   // File of the periodic checkpoint in measure(); the MPI driver gives each
@@ -302,18 +302,21 @@ private:
 
   StateType nmin,nmax;
   std::vector<double> state_eval;
-#ifdef UNISYS
-  std::vector<double> site_weight_diag;
-  DMatrix bond_weight_diag;
+  // Couplings of every site, and of the bond in every neighbor slot [s][dir]
+  // (nb[s][dir] is the neighbor, bond_index[s][dir] the bond).
+  std::vector<model::site_coupling> site_c;
+  boost::multi_array<model::bond_coupling, 2> bond_c;
+  // Occupation-number factors, indexed by n - nmin.
+  std::vector<double> site_interaction_factor;
+  std::vector<double> site_field_factor;
   DMatrix site_weight_offdiag;
-  DTensor bond_weight_offdiag;
+  DMatrix bond_diag_factor;
+  DTensor bond_offdiag_factor;
   bool range_check(const StateType n) {
     return ( (n >= nmin) && (n <= nmax));
   }
-#endif
 
   double hist_dm_fac;
-#ifdef UNISYS
   std::vector<double> hist_densmat;
 #ifdef MATSUBARA_MEAS
   size_t Nfreq;
@@ -321,7 +324,6 @@ private:
   std::vector<double> hist_grtau_im;
   size_t Ntau_bins;
   std::vector<double> hist_g0tau;     // Ntau_bins, direct binned G(k=0,tau) diagnostic
-#endif
 #endif
   std::vector<size_t> counter;
 #ifdef CAN_WINDOW
