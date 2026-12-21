@@ -24,7 +24,7 @@ namespace alps {
     namespace hdf5 {
 
         template <typename T, typename F, typename A> struct scalar_type<boost::numeric::ublas::matrix<T, F, A> > {
-            typedef typename scalar_type<typename boost::remove_reference<typename boost::remove_cv<T>::type>::type>::type type;
+            typedef typename scalar_type<typename std::remove_reference<typename std::remove_cv<T>::type>::type>::type type;
         };
 
         template <typename T, typename F, typename A> struct has_complex_elements<boost::numeric::ublas::matrix<T, F, A> >
@@ -58,6 +58,16 @@ namespace alps {
             template<typename T, typename F, typename A> struct set_extent<boost::numeric::ublas::matrix<T, F, A> > {
                 static void apply(boost::numeric::ublas::matrix<T, F, A> & value, std::vector<std::size_t> const & size) {
                     using alps::hdf5::set_extent;
+                    if (is_continuous<T>::value) {
+                        check_contiguous_rank<T>(size, 2);
+                        if (size.size() == 1) {
+                            // An empty matrix is saved as a single zero extent.
+                            value.resize(0, 0, false);
+                            return;
+                        }
+                    } else if (size.size() < 2)
+                        throw archive_error("invalid data size: stored data has " + std::to_string(size.size())
+                            + " dimensions, expected at least 2" + ALPS_STACKTRACE);
                     value.resize(size[0], size[1], false);
                     if (!is_continuous<T>::value && size.size() != 2)
                         for (std::size_t i = 0; i < value.size1(); ++i)
@@ -70,7 +80,7 @@ namespace alps {
                 static bool apply(boost::numeric::ublas::matrix<T, F, A> const & value) {
                     using alps::hdf5::get_extent;
                     using alps::hdf5::is_vectorizable;
-                    if (!boost::is_scalar<typename boost::numeric::ublas::matrix<T, F, A>::value_type>::value) {
+                    if (!std::is_scalar<typename boost::numeric::ublas::matrix<T, F, A>::value_type>::value) {
                         std::vector<std::size_t> size(get_extent(value(0, 0)));
                         for (std::size_t i = 0; i < value.size1(); ++i)
                             for (std::size_t j = 1; j < value.size2(); ++j)
@@ -126,9 +136,13 @@ namespace alps {
             if (ar.is_group(path))
                 throw invalid_path("invalid path" + ALPS_STACKTRACE);
             else {
+                if (ar.is_complex(path) != has_complex_elements<T>::value)
+                    throw archive_error("no complex value in archive" + ALPS_STACKTRACE);
                 std::vector<std::size_t> size(ar.extent(path));
                 set_extent(value, std::vector<std::size_t>(size.begin() + chunk.size(), size.end()));
                 if (is_continuous<T>::value) {
+                    if (value.size1() == 0 || value.size2() == 0)
+                        return;
                     std::copy(size.begin(), size.end(), std::back_inserter(chunk));
                     std::fill_n(std::back_inserter(offset), size.size(), 0);
                     ar.read(path, get_pointer(value), chunk, offset);

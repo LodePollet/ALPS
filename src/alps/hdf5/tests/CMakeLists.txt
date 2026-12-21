@@ -23,6 +23,7 @@ foreach(
   hdf5_attributes
   hdf5_complex
   hdf5_copy
+  hdf5_external_link
   hdf5_real_complex_vec
   hdf5_real_complex_matrix
   hdf5_bool
@@ -34,6 +35,8 @@ foreach(
   hdf5_lifecycle
   hdf5_map
   hdf5_valgrind
+  hdf5_load_rank
+  hdf5_multi_array_elements
   hdf5_multi_array
   hdf5_memory
   hdf5_misc
@@ -44,7 +47,8 @@ foreach(
   hdf5_open_intmode
   hdf5_open_strmode
   hdf5_fortran_string
-  hdf5_vecvecdbl)
+  hdf5_vecvecdbl
+  hdf5_deflate)
   add_executable(${name} ${name}.cpp)
 
   target_link_libraries(${name} PRIVATE ALPS::hdf5)
@@ -56,6 +60,7 @@ foreach(
 endforeach()
 
 target_link_libraries(hdf5_real_complex_matrix PRIVATE ALPS::numeric_io)
+target_link_libraries(hdf5_load_rank PRIVATE ALPS::numeric_io)
 
 if(ALPS_ENABLE_OPENMP)
   add_executable(hdf5_omp hdf5_omp.cpp)
@@ -89,14 +94,14 @@ if(ALPS_BUILD_EXTENSIVE_TESTS)
       std::complex<float>
       std::complex<double>
       "std::complex<long double>"
-      boost::int8_t
-      boost::uint8_t
-      boost::int16_t
-      boost::uint16_t
-      boost::int32_t
-      boost::uint32_t
-      boost::int64_t
-      boost::uint64_t
+      std::int8_t
+      std::uint8_t
+      std::int16_t
+      std::uint16_t
+      std::int32_t
+      std::uint32_t
+      std::int64_t
+      std::uint64_t
       std::vector<bool>
       # TODO: fix it
       #        "std::vector<std::vector<bool> >" "std::pair<std::vector<bool> *, std::vector<std::size_t> >" "boost::numeric::ublas::vector<bool>"

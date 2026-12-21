@@ -41,7 +41,7 @@ namespace alps {
                     std::vector<std::size_t> result(1, value.size());
                     if (value.size()) {
                         std::vector<std::size_t> first(get_extent(value[0]));
-                        if (!boost::is_scalar<typename boost::numeric::ublas::vector<T, A>::value_type>::value)
+                        if (!std::is_scalar<typename boost::numeric::ublas::vector<T, A>::value_type>::value)
                             for(typename boost::numeric::ublas::vector<T, A>::const_iterator it = value.begin() + 1; it != value.end(); ++it) {
                                 std::vector<std::size_t> size(get_extent(*it));
                                 if (
@@ -59,6 +59,8 @@ namespace alps {
             template<typename T, typename A> struct set_extent<boost::numeric::ublas::vector<T, A> > {
                 static void apply(boost::numeric::ublas::vector<T, A> & value, std::vector<std::size_t> const & extent) {
                     using alps::hdf5::set_extent;
+                    if (is_continuous<T>::value)
+                        check_contiguous_rank<T>(extent, 1);
                     value.resize(extent[0]);
                     if (extent.size() > 1)
                         for(typename boost::numeric::ublas::vector<T, A>::iterator it = value.begin(); it != value.end(); ++it)
@@ -74,7 +76,7 @@ namespace alps {
                         if (!is_vectorizable(value[0]))
                             return false;
                         std::vector<std::size_t> first(get_extent(value[0]));
-                        if (!boost::is_scalar<typename boost::numeric::ublas::vector<T, A>::value_type>::value)
+                        if (!std::is_scalar<typename boost::numeric::ublas::vector<T, A>::value_type>::value)
                             for(typename boost::numeric::ublas::vector<T, A>::const_iterator it = value.begin(); it != value.end(); ++it){
                                 if (!is_vectorizable(*it))
                                     return false;
@@ -158,6 +160,8 @@ namespace alps {
                 for (typename std::vector<std::string>::const_iterator it = children.begin(); it != children.end(); ++it)
                     load(ar, ar.complete_path(path) + "/" + *it, value[cast<std::size_t>(*it)]);
             } else {
+                if (ar.is_complex(path) != has_complex_elements<T>::value)
+                    throw archive_error("no complex value in archive" + ALPS_STACKTRACE);
                 std::vector<std::size_t> size(ar.extent(path));
                 if (is_continuous<T>::value) {
                     set_extent(value, std::vector<std::size_t>(size.begin() + chunk.size(), size.end()));

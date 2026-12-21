@@ -23,3 +23,7 @@ add_subdirectory(pimc_worm)
 add_subdirectory(qwl)
 add_subdirectory(sse4)
 add_subdirectory(worms)
+
+if(ALPS_BUILD_TESTING)
+  add_subdirectory(tests)
+endif()
