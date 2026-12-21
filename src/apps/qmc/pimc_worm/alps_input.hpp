@@ -17,7 +17,9 @@
 //     without ALPSCore's attributes), as opposed to a checkpoint,
 //   - the ALPS parameter names (T, t, U, V, mu, Nmax, MODEL, LATTICE, L, W,
 //     H, SWEEPS, THERMALIZATION, SEED), translated to pimc_worm's own, and
-//     for pimc_worm_alps the couplings by type (t0, t1, t', V0, U0, mu0, ...).
+//     for pimc_worm_alps the couplings by type (t0, t1, t', V0, U0, mu0, ...),
+//   - ALPS's spin model (MODEL="spin": J, Jz, Jxy, h, local_S, by type) as
+//     pimc_worm's XXZ model.
 
 #ifndef PIMC_WORM_ALPS_INPUT_HPP
 #define PIMC_WORM_ALPS_INPUT_HPP
@@ -26,8 +28,12 @@
 #include <alps/params.hpp>
 #include <alps/params/text_values.hpp>
 
+#include <cctype>
+#include <cmath>
+#include <initializer_list>
 #include <map>
 #include <regex>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -109,6 +115,24 @@ inline const std::string& text(const alps::params& p, const std::string& name) {
     return p.supplied_text().at(name);
 }
 
+// The number `name` = `v`. ALPS evaluates expressions such as -1/2 or 0.5*J;
+// they are refused here rather than read up to the first character that is
+// not part of a number.
+inline double number(const std::string& name, const std::string& v) {
+    std::size_t end = 0;
+    double x = 0;
+    try {
+        x = std::stod(v, &end);
+    }
+    catch (const std::exception&) {
+        end = 0;
+    }
+    while (end < v.size() && std::isspace(static_cast<unsigned char>(v[end]))) ++end;
+    if (end == 0 || end != v.size())
+        throw std::runtime_error(name + " = " + v + " is not a number; pimc_worm does not evaluate expressions");
+    return x;
+}
+
 // Supplies `native` from the ALPS name `alps` unless `native` is supplied
 // too, in which case the two must not both be given.
 inline void alias(alps::params& p, const std::string& alps, const std::string& native) {
@@ -138,6 +162,8 @@ inline std::map<std::string, std::string> typed_names(const alps::params& p, con
 // name1 (or name') -> native1, ... A type without a value of its own takes
 // the untyped one (model.hpp).
 inline void typed_coupling(alps::params& p, const std::string& name, const std::string& native) {
+    if (has(p, name)) number(name, text(p, name));
+    for (const auto& n : typed_names(p, name)) number(n.first, text(p, n.first));
     if (name != native) alias(p, name, native);
     for (const auto& n : typed_names(p, name)) {
         if (n.first != native + n.second) alias(p, n.first, native + n.second);
@@ -163,7 +189,7 @@ inline void bond_coupling(alps::params& p, const std::string& name, const std::s
         throw std::runtime_error(typed.begin()->first + " is given without " + name + " or " + name + "0; this "
                                  "program has one " + native + " for every bond, so give " + name);
     for (const std::string& v : values) {
-        if (std::stod(v) != std::stod(values.front()))
+        if (number(name, v) != number(name, values.front()))
             throw std::runtime_error("Bond-type couplings " + name + "0, " + name + "1, ... must all be equal "
                                      "in this program, which has one " + native + " for every bond; "
                                      "pimc_worm_alps takes them by bond type");
@@ -172,6 +198,154 @@ inline void bond_coupling(alps::params& p, const std::string& name, const std::s
         throw std::runtime_error("Both " + name + " or " + name + "0, " + name + "1, ... (ALPS names) and " + native
                                  + " are given; give one of them");
     p.supply(native, values.front());
+}
+
+// Supplies `native` = `value` for the ALPS name `from`, unless `native` is
+// given as well.
+inline void supply_native(alps::params& p, const std::string& native, double value, const std::string& from) {
+    if (has(p, native))
+        throw std::runtime_error("Both " + from + " (ALPS name) and " + native + " are given; give one of them");
+    p.supply(native, alps::params_ns::to_text(value));
+}
+
+// The value of the first of `names` that is given.
+inline bool first_given(const alps::params& p, std::initializer_list<std::string> names, std::string& name,
+                        double& value) {
+    for (const std::string& n : names) {
+        if (has(p, n)) {
+            name = n;
+            value = number(n, text(p, n));
+            return true;
+        }
+    }
+    return false;
+}
+
+// S = local_S, "1/2" or "1" or 0.5, as an integer 2S.
+inline int twice_spin(const std::string& name, const std::string& v) {
+    const std::size_t slash = v.find('/');
+    const double S = slash == std::string::npos ? number(name, v)
+                                                : number(name, v.substr(0, slash)) / number(name, v.substr(slash + 1));
+    if (!(S > 0) || std::abs(2 * S - std::round(2 * S)) > 1e-12)
+        throw std::runtime_error(name + " = " + v + " is not a positive integer or half-integer spin");
+    return int(std::round(2 * S));
+}
+
+// ALPS's "spin" model, H = sum_<ij> [Jz# Sz_i Sz_j + Jxy# (S+_i S-_j + h.c.)/2]
+// - sum_i h# Sz_i, as pimc_worm's XXZ: Jzz = Jz, Jpm = -Jxy, h = h, nmax =
+// 2 local_S. As in ALPS, Jz and Jxy default to J and J to J0; bond type 1
+// takes Jz1 or Jz', J', J1 (and Jxy1, Jxy', J', J1), type k >= 2 Jzk or Jk. A
+// type without a value of its own takes the untyped one (in ALPS: 0 for the
+// types from 1 on). Gamma, D and K are refused unless 0.
+inline void spin_model(alps::params& p, bool typed_bonds) {
+    const std::regex unsupported("(Gamma|D|K)([0-9]+)?'?");
+    for (const auto& kv : p.supplied_text())
+        if (std::regex_match(kv.first, unsupported) && number(kv.first, kv.second) != 0)
+            throw std::runtime_error(kv.first + " = " + kv.second + " is not available: pimc_worm's XXZ model has "
+                                     "Jz, Jxy and h only");
+
+    // local_S, with local_S0, local_S1, ... (and local_spin) only if equal to
+    // it: one spin for all sites. Nmax is not the spin.
+    if (has(p, "Nmax"))
+        throw std::runtime_error("Nmax is not a parameter of the spin model; give local_S (spin 1/2 by default)");
+    std::string spin_name;
+    int nmax = 0;
+    const std::regex spin_names("local_S([0-9]+)?|local_spin");
+    for (const auto& kv : p.supplied_text()) {
+        if (!std::regex_match(kv.first, spin_names)) continue;
+        if (kv.first != "local_S" && !has(p, "local_S"))
+            throw std::runtime_error(kv.first + " is given without local_S; pimc_worm has one spin for all sites, "
+                                     "so give local_S");
+        const int n = twice_spin(kv.first, kv.second);
+        if (nmax && n != nmax)
+            throw std::runtime_error(spin_name + " and " + kv.first + " differ; pimc_worm has one spin for all sites");
+        spin_name = kv.first;
+        nmax = n;
+    }
+    if (nmax) supply_native(p, "nmax", nmax, spin_name);
+
+    // The couplings of the boson Hubbard model belong to another model.
+    const std::regex boson("(t|V|U|mu)([0-9]+)?'?");
+    for (const auto& kv : p.supplied_text())
+        if (std::regex_match(kv.first, boson))
+            throw std::runtime_error(kv.first + " is a coupling of the boson Hubbard model, not of MODEL=\"spin\"");
+
+    // The bond couplings of each type: Jz and Jxy
+    std::map<int, std::pair<std::string, double>> jz, jxy;  // type -> (ALPS name, value)
+    std::string name;
+    double value;
+    if (first_given(p, {"Jz", "J", "J0"}, name, value)) jz[-1] = {name, value};
+    if (first_given(p, {"Jxy", "J", "J0"}, name, value)) jxy[-1] = {name, value};
+    std::set<int> types;
+    std::smatch m;
+    const std::regex typed("(J|Jz|Jxy)([0-9]+)");
+    for (const auto& kv : p.supplied_text()) {
+        if (!std::regex_match(kv.first, m, typed)) continue;
+        if (m[2].length() > 1 && m[2].str()[0] == '0')
+            throw std::runtime_error(kv.first + ": write the type without a leading zero");
+        if (m[2].length() > 9) throw std::runtime_error(kv.first + ": no such bond type");
+        types.insert(std::stoi(m[2].str()));
+    }
+    if (has(p, "J'") || has(p, "Jz'") || has(p, "Jxy'")) types.insert(1);
+    for (int k : types) {
+        const std::string K = std::to_string(k);
+        if (k == 0) {
+            // J0 is the default of J, so it is the untyped value
+            if (first_given(p, {"Jz0"}, name, value)) jz[0] = {name, value};
+            if (first_given(p, {"Jxy0"}, name, value)) jxy[0] = {name, value};
+        }
+        else if (k == 1) {
+            if (first_given(p, {"Jz1", "Jz'", "J'", "J1"}, name, value)) jz[1] = {name, value};
+            if (first_given(p, {"Jxy1", "Jxy'", "J'", "J1"}, name, value)) jxy[1] = {name, value};
+        }
+        else {
+            if (first_given(p, {"Jz" + K, "J" + K}, name, value)) jz[k] = {name, value};
+            if (first_given(p, {"Jxy" + K, "J" + K}, name, value)) jxy[k] = {name, value};
+        }
+    }
+    // A bond type from 1 on with only one of Jz and Jxy of its own would take
+    // the other from the untyped coupling, where ALPS gives it 0.
+    for (int k : types) {
+        if (k == 0 || jz.count(k) == jxy.count(k)) continue;
+        const auto& given = jz.count(k) ? jz.at(k) : jxy.at(k);
+        throw std::runtime_error(given.first + " is given, but not " + (jz.count(k) ? "Jxy" : "Jz")
+                                 + " for bonds of type " + std::to_string(k) + "; give both (or J"
+                                 + std::to_string(k) + ")");
+    }
+    for (const auto& c : jxy) {
+        if (c.second.second > 0)
+            throw std::runtime_error(c.second.first + " = " + alps::params_ns::to_text(c.second.second) + " > 0: an "
+                                     "antiferromagnetic Jxy gives negative weights (a sign problem), which pimc_worm "
+                                     "cannot simulate yet; on bipartite lattices a gauge transformation would remove "
+                                     "it, but it is not implemented");
+    }
+    const auto supply = [&](const std::map<int, std::pair<std::string, double>>& c, const std::string& native,
+                            double sign) {
+        if (!typed_bonds && !c.empty()) {
+            // one bond type in this program: every typed value must be the untyped one
+            const int base_type = c.count(-1) ? -1 : 0;
+            if (!c.count(base_type))
+                throw std::runtime_error(c.begin()->second.first + " is given without J or J0; this program has "
+                                         "one " + native + " for every bond, so give J (or Jz, Jxy)");
+            const auto& base = c.at(base_type);
+            for (const auto& v : c)
+                if (v.second.second != base.second)
+                    throw std::runtime_error("Bond-type couplings " + base.first + " and " + v.second.first
+                                             + " differ in this program, which has one " + native + " for every "
+                                             "bond; pimc_worm_alps takes them by bond type");
+            supply_native(p, native, sign * base.second, base.first);
+            return;
+        }
+        for (const auto& v : c)
+            supply_native(p, native + (v.first < 0 ? "" : std::to_string(v.first)), sign * v.second.second,
+                          v.second.first);
+    };
+    supply(jz, "Jzz", 1.);
+    supply(jxy, "Jpm", -1.);
+    // ALPS's defaults, J = h = 0, rather than pimc_worm's (Jpm = Jzz = 1, h = 0.2)
+    if (!jz.count(-1) && !has(p, "Jzz")) p.supply("Jzz", "0");
+    if (!jxy.count(-1) && !has(p, "Jpm")) p.supply("Jpm", "0");
+    if (!has(p, "h")) p.supply("h", "0");
 }
 
 } // namespace detail
@@ -207,16 +381,40 @@ void supply_alps_names(alps::params& p) {
     using detail::has;
     using detail::text;
 
+#ifdef PIMC_WORM_ALPS_LATTICE
+    const bool typed_bonds = true;
+#else
+    const bool typed_bonds = false;
+#endif
+    // The ALPS names of the spin model are read with MODEL="spin" only.
+    if (!has(p, "MODEL") || text(p, "MODEL") != "spin") {
+        const std::regex spin("(J|Jz|Jxy)([0-9]+)?'?|local_S([0-9]+)?|local_spin");
+        for (const auto& kv : p.supplied_text())
+            if (std::regex_match(kv.first, spin))
+                throw std::runtime_error(kv.first + " is an ALPS name of the spin model; give MODEL=\"spin\" "
+                                         "(or pimc_worm's Jzz, Jpm, h and nmax with model=\"XXZ\")");
+    }
     if (has(p, "MODEL")) {
-        if (text(p, "MODEL") != "boson Hubbard")
-            throw std::runtime_error("MODEL=\"" + text(p, "MODEL") + "\" is not available with ALPS names; "
-                                     "pimc_worm takes MODEL=\"boson Hubbard\", or model=\"XXZ\" with Jpm, Jzz, h");
-        if (!has(p, "model")) p.supply("model", "BoseHubbard");
+        const std::string model = text(p, "MODEL");
+        if (model != "boson Hubbard" && model != "spin")
+            throw std::runtime_error("MODEL=\"" + model + "\" is not available with ALPS names; "
+                                     "pimc_worm takes MODEL=\"boson Hubbard\" or MODEL=\"spin\"");
+        const std::string native = model == "spin" ? "XXZ" : "BoseHubbard";
+        if (has(p, "model") && text(p, "model") != native)
+            throw std::runtime_error("MODEL=\"" + model + "\" (ALPS name) and model=\"" + text(p, "model")
+                                     + "\" differ");
+        if (!has(p, "model")) p.supply("model", native);
+        if (model == "spin") detail::spin_model(p, typed_bonds);
+        // ALPS's defaults U = mu = 0, rather than pimc_worm's U_on = 4, mu = 0.7
+        if (model == "boson Hubbard") {
+            if (!has(p, "U") && !has(p, "U_on")) p.supply("U_on", "0");
+            if (!has(p, "mu")) p.supply("mu", "0");
+        }
     }
     if (has(p, "T")) {
         if (has(p, "beta"))
             throw std::runtime_error("Both T (ALPS name) and beta are given; give one of them");
-        p.supply("beta", alps::params_ns::to_text(1.0 / std::stod(text(p, "T"))));
+        p.supply("beta", alps::params_ns::to_text(1.0 / detail::number("T", text(p, "T"))));
     }
     // The lattices of the fixed-lattice programs have one site type and one
     // bond type, where ALPS's ladder and honeycomb have several bond types.

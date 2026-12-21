@@ -27,6 +27,14 @@
 // U1 = 1, mu = 1 and mu1 = 0.4 (V, U and mu for the types without values of
 // their own). Swapping bond types 0 and 1 gives Etot = -3.87, swapping the
 // site types -3.69, and t instead of t' on type 1 -5.03 (exact -4.53).
+//
+// ALPS's spin model on the typed kite, as pimc_worm's XXZ with spin 1:
+// H = sum_b [Jz_b Sz_i Sz_j + Jxy_b (S+_i S-_j + h.c.)/2] - sum_i h_i Sz_i
+// with J = -1 and Jz = 0.6 (type 0: Jz = 0.6, Jxy = -1), J' = -0.4 (type 1),
+// Jz2 = 0.3, Jxy2 = -0.7, h = 0.3, h1 = -0.2, local_S = 1 and T = 1; exact
+// Etot = -2.828936 and N = sum (Sz + S) = 4.178767 from the 81 states.
+// Jpm = +Jxy gives Etot = -2.23, swapped bond types -1.97, spin 1/2 -0.51,
+// a flipped field N = 3.82.
 
 #include "../worm.hpp"
 #include "../alps_input.hpp"
@@ -271,5 +279,61 @@ TEST(Graph, ImpossibleTypedCouplingsAreRefused) {
     refused({"--t_hop1=0.2"}, "Both t' (ALPS name) and t_hop1 are given");
     refused({"--t01=0.2"}, "t01: write the type without a leading zero");
     refused({"--U_on01=0.2"}, "U_on01: write the type without a leading zero");
+    std::filesystem::remove_all(work_dir());
+}
+
+
+// ALPS's spin model by its ALPS names, with couplings by bond and site type.
+TEST(Graph, SpinModelAgreesWithExactDiagonalization) {
+    std::filesystem::path const dir = work_dir();
+    std::filesystem::path const library = write_library(dir);
+    args a({"pimc_worm_graph_test", "--LATTICE_LIBRARY=" + library.string(), "--GRAPH=typed kite",
+            "--MODEL=spin", "--J=-1", "--Jz=0.6", "--J'=-0.4", "--Jz2=0.3", "--Jxy2=-0.7", "--h=0.3", "--h1=-0.2",
+            "--local_S=1", "--T=1",
+            "--thermalization=100000", "--sweeps=2000000", "--runtimelimit=600", "--seed=2026",
+            "--Ntest=1000000", "--Nsave=1000000000000"});
+    alps::params parameters(a.argc(), a.argv());
+    pimc_worm_input::supply_alps_names<alps_lattice>(parameters);
+    worm::define_parameters(parameters);
+    ASSERT_FALSE(parameters.has_missing());
+
+    worm sim(parameters);
+    sim.initialize();
+    sim.run(alps::stop_callback(size_t(parameters["runtimelimit"])));
+    ASSERT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
+    sim.test_conf();
+    const auto results = alps::collect_results(sim);
+    const struct { const char* name; double exact; } expected[] = {
+        {"Kinetic_Energy",      -2.288246},
+        {"Potential_Energy",    -0.540690},
+        {"Total_Energy",        -2.828936},
+        {"Number_of_particles",  4.178767},
+    };
+    for (const auto& e : expected) {
+        const double mean = results[e.name].mean<double>();
+        const double error = results[e.name].error<double>();
+        EXPECT_GT(error, 0.) << e.name;
+        EXPECT_LE(std::abs(mean - e.exact), 4 * error)
+            << e.name << " = " << mean << " +/- " << error << ", exact " << e.exact;
+    }
+    std::filesystem::remove_all(dir);
+}
+
+
+// On the typed kite, a bond type with only one of Jz and Jxy of its own is
+// refused: ALPS gives the other 0, pimc_worm would take the untyped one.
+TEST(Graph, SpinBondTypeWithOnlyJzIsRefused) {
+    std::filesystem::path const library = write_library(work_dir());
+    args a({"pimc_worm_graph_test", "--LATTICE_LIBRARY=" + library.string(), "--GRAPH=typed kite",
+            "--MODEL=spin", "--J=-1", "--Jz'=0.5"});
+    alps::params p(a.argc(), a.argv());
+    try {
+        pimc_worm_input::supply_alps_names<alps_lattice>(p);
+        ADD_FAILURE() << "Jz' without Jxy' was accepted";
+    }
+    catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find("Jz' is given, but not Jxy for bonds of type 1"), std::string::npos)
+            << e.what();
+    }
     std::filesystem::remove_all(work_dir());
 }

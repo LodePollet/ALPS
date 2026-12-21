@@ -160,11 +160,28 @@ data = pyalps.loadMeasurements(pyalps.getResultFiles(prefix='parm'), 'Stiffness'
 | `V`, `V0`, `V1` or `V'`, ... | `V_nn`, `V_nn0`, `V_nn1`, ..., as for `t` |
 | `U`, `U0`, ..., `mu`, `mu0`, ... | `U_on`, `U_on0`, ..., `mu`, `mu0`, ... |
 | `Nmax` | `nmax` |
+| `MODEL = "spin"` | `model = "XXZ"` |
+| `Jz`, `Jz0`, `Jz1`, ... (default `J`, for type 1 `Jz'`, `J'`, `J1`) | `Jzz`, `Jzz0`, `Jzz1`, ..., as for `t` |
+| `Jxy`, `Jxy0`, `Jxy1`, ... (default `J`, for type 1 `Jxy'`, `J'`, `J1`) | `Jpm` = -`Jxy`, `Jpm0`, `Jpm1`, ..., as for `t` |
+| `h`, `h0`, ... | `h`, `h0`, ... |
+| `local_S` (`1/2`, `1`, ...) | `nmax` = 2 `local_S` |
 | `SWEEPS`, `THERMALIZATION`, `SEED` | `sweeps`, `thermalization`, `seed` |
 | `LATTICE`, `L`, `W`, `H` | `Lx`, `Ly`, `Lz` of `pimc_worm_<lattice>`, whose `LATTICE` must match (`"square lattice"` for `pimc_worm_square`) and which refuse a `GRAPH`; `pimc_worm_alps` reads them itself |
 
-XXZ runs keep `pimc_worm`'s names (`model = "XXZ"`, `Jpm`, `Jzz`, `h`). A
-`pimc_worm` sweep is one worm cycle, not a sweep over the lattice, and a run
+ALPS's `spin` model is `pimc_worm`'s XXZ model: its exchange term
+`Jxy (S+_i S-_j + h.c.)/2` is XXZ's `-Jpm (S+_i S-_j + h.c.)/2`. An
+antiferromagnetic `Jxy > 0` is refused: it makes the weights negative, and
+the gauge transformation that removes this sign on bipartite lattices is not
+implemented. `D`, `Gamma` and `K` are refused unless 0; all sites have the
+spin `local_S` (a typed `local_S1` only if equal to it), and `Nmax` is
+refused. A bond type from 1 on needs both `Jz` and `Jxy` of its own, or
+neither. The spin names are read with `MODEL = "spin"` only, and the boson
+Hubbard ones (`t`, `U`, ...) are then refused. A model named by `MODEL`
+starts from ALPS's defaults (`U = mu = 0`; `J = h = 0`), not from
+`pimc_worm`'s (`U_on = 4`, `mu = 0.7`; `Jpm = Jzz = 1`, `h = 0.2`), except
+for `Nmax`, which ALPS leaves unbounded and `pimc_worm` sets to 10: with
+`U = 0`, give it. Couplings must be numbers; expressions such as `-1/2` or
+`0.5*J`, which ALPS evaluates, are refused. A `pimc_worm` sweep is one worm cycle, not a sweep over the lattice, and a run
 also ends after `runtimelimit` seconds (default 60).
 
 Besides its own observables, `pimc_worm` measures three under the names of

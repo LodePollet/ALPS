@@ -304,7 +304,8 @@ it must provide before the switch:
   zero. ALPS's `boson Hubbard` defaults unset `t#` to zero, which on
   `honeycomb lattice` (three bond types) silently gives `t1 = t2 = 0`.
   Done for `pimc_worm_alps` (`t#`, `t'`, `V#`, `V'`, `U#`, `mu#`), tested on a
-  typed graph against ED; XXZ's ALPS names (`spin` model) are still missing.
+  typed graph against ED, and for ALPS's `spin` model as XXZ (`J#`, `Jz#`,
+  `Jxy#`, `J'`, `h#`, `local_S`), ferromagnetic `Jxy` only so far.
 - Inhomogeneous and disordered couplings (section 3).
 - The measurements `worms` reports (energies, densities, correlations,
   winding and stiffness), with names mapped in the docs. `worms` has no
@@ -330,8 +331,11 @@ it must provide before the switch:
 - Both name sets are kept: `alps_input.hpp` translates the ALPS names
   (`T`, `t`, `U`, `L`, ...) to `pimc_worm`'s (`beta`, `t_hop`, `U_on`, `Lx`, ...)
   before the parameters are defined, so `.ini` files keep working and pyalps
-  input runs too. XXZ has no ALPS names yet: ALPS's `spin` model has `Jxy`,
-  `Jz`, `h` and `local_S`, with `Jpm = -Jxy` and a field sign to check.
+  input runs too. ALPS's `spin` model is XXZ with `Jzz = Jz`, `Jpm = -Jxy`
+  (its exchange term is `Jxy (S+S- + h.c.)/2`), the same field sign
+  (`-h Sz`) and `nmax = 2 local_S`, checked against ED for spin 1 on a typed
+  graph. An antiferromagnetic `Jxy` is refused until the bipartite gauge
+  (section 3, sign check) exists; `D`, `Gamma` and `K` are refused unless 0.
 - ALPS 3.1 reads parameter files for its applications through one reader,
   `alps/parameter_input.hpp` (`read_params_file`: HDF5 `/parameters` or
   parameter text). Should `alps_input.hpp` use it instead of detecting

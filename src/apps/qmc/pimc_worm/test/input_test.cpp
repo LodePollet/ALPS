@@ -130,6 +130,56 @@ TEST(AlpsNames, TranslatesToPimcWormNames) {
     EXPECT_EQ(6u, p["Ly"].as<size_t>());
 }
 
+// A model named by its ALPS name starts from ALPS's defaults: pimc_worm's
+// U_on = 4, mu = 0.7 and h = 0.2 are not what an ALPS input means.
+TEST(AlpsNames, ModelsTakeAlpsDefaults) {
+    args a({"pimc_worm_square", "--MODEL=boson Hubbard", "--t=0.1"});
+    alps::params p(a.argc(), a.argv());
+    pimc_worm_input::supply_alps_names<square>(p);
+    EXPECT_EQ("0", p.supplied_text().at("U_on"));
+    EXPECT_EQ("0", p.supplied_text().at("mu"));
+
+    args b({"pimc_worm_square", "--MODEL=spin", "--Jz=0.5"});
+    alps::params q(b.argc(), b.argv());
+    pimc_worm_input::supply_alps_names<square>(q);
+    EXPECT_EQ("0", q.supplied_text().at("h"));
+    EXPECT_EQ("0", q.supplied_text().at("Jpm"));
+}
+
+// ALPS's spin model is pimc_worm's XXZ: Jz = Jzz, Jxy = -Jpm (ALPS's exchange
+// term is Jxy (S+S- + h.c.)/2, XXZ's -Jpm (S+S- + h.c.)/2), nmax = 2 local_S.
+TEST(AlpsNames, SpinModelIsXXZ) {
+    args a({"pimc_worm_square", "--MODEL=spin", "--J=-1", "--Jz=0.6", "--h=0.3", "--local_S=3/2"});
+    alps::params p(a.argc(), a.argv());
+    pimc_worm_input::supply_alps_names<square>(p);
+    EXPECT_EQ("XXZ", p.supplied_text().at("model"));
+    EXPECT_DOUBLE_EQ(0.6, std::stod(p.supplied_text().at("Jzz")));
+    EXPECT_DOUBLE_EQ(1., std::stod(p.supplied_text().at("Jpm")));
+    EXPECT_EQ("0.3", p.supplied_text().at("h"));
+    EXPECT_EQ("3", p.supplied_text().at("nmax"));
+
+    auto refuses = [](std::vector<std::string> v) {
+        args a(std::move(v));
+        alps::params p(a.argc(), a.argv());
+        EXPECT_THROW(pimc_worm_input::supply_alps_names<square>(p), std::runtime_error) << a.strings[2];
+    };
+    refuses({"pimc_worm_square", "--MODEL=spin", "--J=1"});             // antiferromagnetic Jxy
+    refuses({"pimc_worm_square", "--MODEL=spin", "--J=-1", "--D=0.2"}); // not in XXZ
+    refuses({"pimc_worm_square", "--MODEL=spin", "--J=-1", "--J'=-0.5"}); // one bond type here
+    refuses({"pimc_worm_square", "--MODEL=spin", "--J1=-0.5"});          // not for every bond
+    refuses({"pimc_worm_square", "--MODEL=spin", "--local_S=1", "--local_S1=1/2"});
+    refuses({"pimc_worm_square", "--MODEL=spin", "--local_S=0.3"});
+    refuses({"pimc_worm_square", "--MODEL=spin", "--J=-1", "--Jpm=1"});  // both names
+    refuses({"pimc_worm_square", "--MODEL=spin", "--model=BoseHubbard"});
+    refuses({"pimc_worm_square", "--MODEL=spin", "--J=-1/2"});         // an expression
+    refuses({"pimc_worm_square", "--MODEL=spin", "--J=-1", "--Jz=0.5*J"});
+    refuses({"pimc_worm_square", "--MODEL=spin", "--J=-1", "--Nmax=2"}); // not the spin
+    refuses({"pimc_worm_square", "--MODEL=spin", "--J=-1", "--local_S1=1"}); // without local_S
+    refuses({"pimc_worm_square", "--MODEL=spin", "--J=-1", "--U=3"});   // a boson coupling
+    refuses({"pimc_worm_square", "--model=XXZ", "--J=-1"});             // spin names need MODEL
+    refuses({"pimc_worm_square", "--MODEL=boson Hubbard", "--t=-1/2"}); // an expression
+}
+
 TEST(AlpsNames, ExtentsFollowTheLattice) {
     args a({"pimc_worm_ladder", "--L=5"});
     alps::params p(a.argc(), a.argv());
@@ -165,7 +215,7 @@ TEST(AlpsNames, RefusesWhatItCannotRepresent) {
     refuses({"pimc_worm_square", "--t'=0.2"});                          // not for every bond
     refuses({"pimc_worm_square", "--LATTICE=chain lattice"});           // another lattice
     refuses({"pimc_worm_square", "--GRAPH=triangle"});                  // a graph
-    refuses({"pimc_worm_square", "--MODEL=spin"});                      // another model
+    refuses({"pimc_worm_square", "--MODEL=fermion Hubbard"});           // another model
     refuses({"pimc_worm_square", "--L=4", "--Lx=4"});
 
     args h({"pimc_worm_honeycomb", "--L=4", "--W=3"});                 // differs from ALPS's torus
