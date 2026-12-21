@@ -259,7 +259,7 @@ TEST(Graph, TypedCouplingsAgreeWithExactDiagonalization) {
     std::filesystem::remove_all(dir);
 }
 
-// A coupling for a type the graph does not have, a negative hopping, and a
+// A coupling for a type the graph does not have, a frustrated hopping, and a
 // coupling given under both names are refused.
 TEST(Graph, ImpossibleTypedCouplingsAreRefused) {
     std::filesystem::path const library = write_library(work_dir());
@@ -275,7 +275,7 @@ TEST(Graph, ImpossibleTypedCouplingsAreRefused) {
     };
     refused({"--t3=0.1"}, "t_hop3 is given, but the lattice has no bonds of type 3");
     refused({"--U2=0.1"}, "U_on2 is given, but the lattice has no sites of type 2");
-    refused({"--t1=-0.2"}, "negative t_hop");      // t1 takes precedence over t'
+    refused({"--t1=-0.2"}, "negative product around a closed loop"); // t1 over t'; frustrated
     refused({"--t_hop1=0.2"}, "Both t' (ALPS name) and t_hop1 are given");
     refused({"--t01=0.2"}, "t01: write the type without a leading zero");
     refused({"--U_on01=0.2"}, "U_on01: write the type without a leading zero");
@@ -283,42 +283,88 @@ TEST(Graph, ImpossibleTypedCouplingsAreRefused) {
 }
 
 
-// ALPS's spin model by its ALPS names, with couplings by bond and site type.
-TEST(Graph, SpinModelAgreesWithExactDiagonalization) {
-    std::filesystem::path const dir = work_dir();
-    std::filesystem::path const library = write_library(dir);
-    args a({"pimc_worm_graph_test", "--LATTICE_LIBRARY=" + library.string(), "--GRAPH=typed kite",
-            "--MODEL=spin", "--J=-1", "--Jz=0.6", "--J'=-0.4", "--Jz2=0.3", "--Jxy2=-0.7", "--h=0.3", "--h1=-0.2",
-            "--local_S=1", "--T=1",
-            "--thermalization=100000", "--sweeps=2000000", "--runtimelimit=600", "--seed=2026",
-            "--Ntest=1000000", "--Nsave=1000000000000"});
+struct exact_value { const char* name; double value; };
+
+// Runs pimc_worm_alps on the ALPS-named input `input` (after the program
+// name) and checks the scalar results against exact values, within four
+// error bars; returns the results.
+alps::accumulators::result_set run_against_exact(std::vector<std::string> input,
+                                                 std::vector<exact_value> const& expected) {
+    input.insert(input.begin(), "pimc_worm_graph_test");
+    for (std::string const option : {"--runtimelimit=600", "--seed=2026", "--Ntest=1000000",
+                                     "--Nsave=1000000000000"})
+        input.push_back(option);
+    args a(input);
     alps::params parameters(a.argc(), a.argv());
     pimc_worm_input::supply_alps_names<alps_lattice>(parameters);
     worm::define_parameters(parameters);
-    ASSERT_FALSE(parameters.has_missing());
+    EXPECT_FALSE(parameters.has_missing());
 
     worm sim(parameters);
     sim.initialize();
     sim.run(alps::stop_callback(size_t(parameters["runtimelimit"])));
-    ASSERT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
+    EXPECT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
     sim.test_conf();
     const auto results = alps::collect_results(sim);
-    const struct { const char* name; double exact; } expected[] = {
-        {"Kinetic_Energy",      -2.288246},
-        {"Potential_Energy",    -0.540690},
-        {"Total_Energy",        -2.828936},
-        {"Number_of_particles",  4.178767},
-    };
     for (const auto& e : expected) {
         const double mean = results[e.name].mean<double>();
         const double error = results[e.name].error<double>();
         EXPECT_GT(error, 0.) << e.name;
-        EXPECT_LE(std::abs(mean - e.exact), 4 * error)
-            << e.name << " = " << mean << " +/- " << error << ", exact " << e.exact;
+        EXPECT_LE(std::abs(mean - e.value), 4 * error)
+            << e.name << " = " << mean << " +/- " << error << ", exact " << e.value;
     }
+    return results;
+}
+
+// ALPS's spin model by its ALPS names, with couplings by bond and site type.
+TEST(Graph, SpinModelAgreesWithExactDiagonalization) {
+    std::filesystem::path const dir = work_dir();
+    std::filesystem::path const library = write_library(dir);
+    run_against_exact({"--LATTICE_LIBRARY=" + library.string(), "--GRAPH=typed kite", "--MODEL=spin", "--J=-1",
+                       "--Jz=0.6", "--J'=-0.4", "--Jz2=0.3", "--Jxy2=-0.7", "--h=0.3", "--h1=-0.2", "--local_S=1",
+                       "--T=1", "--thermalization=100000", "--sweeps=2000000"},
+                      {{"Kinetic_Energy", -2.288246}, {"Potential_Energy", -0.540690},
+                       {"Total_Energy", -2.828936}, {"Number_of_particles", 4.178767}});
     std::filesystem::remove_all(dir);
 }
 
+// Antiferromagnetic Jxy on bond types 0 and 2 of the typed kite, ferromagnetic
+// on type 1: the triangle has two antiferromagnetic bonds, so a gauge makes
+// every weight positive. The spectrum is that of all-ferromagnetic Jxy
+// (exact values as above). The gauge does not depend on the model, so this
+// covers negative hopping t too. A frustrated pattern (--t1=-0.2 in
+// ImpossibleTypedCouplingsAreRefused) is refused; taking |Jxy| there would
+// give Etot = -2.23.
+TEST(Graph, AntiferromagneticSpinsAgreeWithExactDiagonalization) {
+    std::filesystem::path const dir = work_dir();
+    std::filesystem::path const library = write_library(dir);
+    run_against_exact({"--LATTICE_LIBRARY=" + library.string(), "--GRAPH=typed kite", "--MODEL=spin", "--J=1",
+                       "--Jz=0.6", "--J'=-0.4", "--Jz2=0.3", "--Jxy2=0.7", "--h=0.3", "--h1=-0.2", "--local_S=1",
+                       "--T=1", "--thermalization=100000", "--sweeps=2000000"},
+                      {{"Kinetic_Energy", -2.288246}, {"Potential_Energy", -0.540690},
+                       {"Total_Energy", -2.828936}, {"Number_of_particles", 4.178767}});
+    std::filesystem::remove_all(dir);
+}
+
+// The spin-1/2 Heisenberg antiferromagnet on a periodic chain of 8 sites at
+// T = 0.5 (exact, 256 states): Etot = -2.745674 and the density matrix
+// <S+_0 S-_r + h.c.> = 1, -0.457612, 0.152559, -0.081543, 0.059294, ...,
+// whose sign alternates; without the gauge sign on the worm estimators it
+// would be the positive |.|.
+TEST(Graph, HeisenbergChainAgreesWithExactDiagonalization) {
+    const auto results = run_against_exact(
+        {"--LATTICE=chain lattice", "--L=8", "--MODEL=spin", "--J=1", "--T=0.5", "--thermalization=100000",
+         "--sweeps=2000000"},
+        {{"Kinetic_Energy", -1.830450}, {"Potential_Energy", -0.915225}, {"Total_Energy", -2.745674},
+         {"Number_of_particles", 4.}});
+    const double exact[] = {1., -0.457612, 0.152559, -0.081543, 0.059294, -0.081543, 0.152559, -0.457612};
+    const auto mean = results["Density_Matrix"].mean<std::vector<double>>();
+    const auto error = results["Density_Matrix"].error<std::vector<double>>();
+    ASSERT_EQ(mean.size(), 8u);
+    for (size_t r = 1; r < 8; ++r)
+        EXPECT_LE(std::abs(mean[r] - exact[r]), 4 * error[r] + 1e-12)
+            << "Density_Matrix[" << r << "] = " << mean[r] << " +/- " << error[r] << ", exact " << exact[r];
+}
 
 // On the typed kite, a bond type with only one of Jz and Jxy of its own is
 // refused: ALPS gives the other 0, pimc_worm would take the untyped one.

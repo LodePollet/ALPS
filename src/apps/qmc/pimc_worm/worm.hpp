@@ -306,6 +306,14 @@ private:
   // (nb[s][dir] is the neighbor, bond_index[s][dir] the bond).
   std::vector<model::site_coupling> site_c;
   boost::multi_array<model::bond_coupling, 2> bond_c;
+  // The gauge sign of every site, +1 or -1. A bond with a negative
+  // off-diagonal coupling joins sites of opposite sign, one with a positive
+  // coupling sites of equal sign; then U = prod_{sign_i = -1} exp(i pi n_i)
+  // turns every off-diagonal coupling positive (bond_c holds |offdiag|), and
+  // an off-diagonal correlation <b+_i b_j> of the model is
+  // gauge_sign[i] gauge_sign[j] times that of the gauged one.
+  std::vector<int> gauge_sign;
+  void set_gauge();
   // Occupation-number factors, indexed by n - nmin.
   std::vector<double> site_interaction_factor;
   std::vector<double> site_field_factor;

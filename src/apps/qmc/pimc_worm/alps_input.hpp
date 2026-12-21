@@ -312,13 +312,6 @@ inline void spin_model(alps::params& p, bool typed_bonds) {
                                  + " for bonds of type " + std::to_string(k) + "; give both (or J"
                                  + std::to_string(k) + ")");
     }
-    for (const auto& c : jxy) {
-        if (c.second.second > 0)
-            throw std::runtime_error(c.second.first + " = " + alps::params_ns::to_text(c.second.second) + " > 0: an "
-                                     "antiferromagnetic Jxy gives negative weights (a sign problem), which pimc_worm "
-                                     "cannot simulate yet; on bipartite lattices a gauge transformation would remove "
-                                     "it, but it is not implemented");
-    }
     const auto supply = [&](const std::map<int, std::pair<std::string, double>>& c, const std::string& native,
                             double sign) {
         if (!typed_bonds && !c.empty()) {

@@ -70,8 +70,9 @@ public:
   std::string get_name() const { return model_name;}
 
   // Reads the couplings of the site and bond types the lattice has. A typed
-  // coupling for a type the lattice does not have is refused, and so is a
-  // negative off-diagonal coupling, which would give negative weights.
+  // coupling for a type the lattice does not have is refused. A negative
+  // off-diagonal coupling is kept: worm removes its sign by a gauge
+  // transformation where the lattice allows it.
   void set_types(alps::params const& params, std::set<int> const& site_types, std::set<int> const& bond_types) {
     check_typed(params, site_names(), site_types, "site");
     check_typed(params, bond_names(), bond_types, "bond");
@@ -84,17 +85,12 @@ public:
     site_c.clear();
     bond_c.clear();
     for (int k : site_types) site_c[k] = read_site(params, k);
-    for (int k : bond_types) {
-      bond_c[k] = read_bond(params, k);
-      if (bond_c[k].offdiag < 0)
-        throw std::runtime_error(bond_names().back() + " = " + std::to_string(bond_c[k].offdiag) + " for bonds of type "
-                                 + std::to_string(k) + ": a negative " + bond_names().back()
-                                 + " gives negative weights (a sign problem), which pimc_worm cannot simulate");
-    }
+    for (int k : bond_types) bond_c[k] = read_bond(params, k);
   }
 
   site_coupling const& site_couplings(const int type) const { return site_c.at(type); }
   bond_coupling const& bond_couplings(const int type) const { return bond_c.at(type); }
+  std::string offdiag_name() const { return bond_names().back(); }
 
   void print_params(std::ostream& os) const {
     os << "# model : name                                      : " << model_name << "\n";

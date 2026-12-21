@@ -158,12 +158,16 @@ TEST(AlpsNames, SpinModelIsXXZ) {
     EXPECT_EQ("0.3", p.supplied_text().at("h"));
     EXPECT_EQ("3", p.supplied_text().at("nmax"));
 
+    args b({"pimc_worm_square", "--MODEL=spin", "--J=1"});             // antiferromagnetic
+    alps::params q(b.argc(), b.argv());
+    pimc_worm_input::supply_alps_names<square>(q);
+    EXPECT_DOUBLE_EQ(-1., std::stod(q.supplied_text().at("Jpm")));
+
     auto refuses = [](std::vector<std::string> v) {
         args a(std::move(v));
         alps::params p(a.argc(), a.argv());
         EXPECT_THROW(pimc_worm_input::supply_alps_names<square>(p), std::runtime_error) << a.strings[2];
     };
-    refuses({"pimc_worm_square", "--MODEL=spin", "--J=1"});             // antiferromagnetic Jxy
     refuses({"pimc_worm_square", "--MODEL=spin", "--J=-1", "--D=0.2"}); // not in XXZ
     refuses({"pimc_worm_square", "--MODEL=spin", "--J=-1", "--J'=-0.5"}); // one bond type here
     refuses({"pimc_worm_square", "--MODEL=spin", "--J1=-0.5"});          // not for every bond

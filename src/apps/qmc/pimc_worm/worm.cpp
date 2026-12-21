@@ -10,6 +10,7 @@
 *****************************************************************************/
 
 #include "worm.hpp"
+#include <cmath>
 #include <set>
 
 #include <alps/params/convenience_params.hpp>
@@ -191,6 +192,7 @@ worm::worm(parameters_type const & parameters, std::size_t seed_offset) : alps::
       for (size_t d = 0; d < zcmax; ++d)
         bond_c[s][d] = (nb[s][d] != -1 ? MyModel->bond_couplings(MyLatt->bond_type(s, d)) : model::bond_coupling{0., 0.});
     }
+    set_gauge();
   }
 
 
@@ -644,11 +646,48 @@ void worm::measure_corrfun() {
 }
 
 
+// Signs every site so that each bond's off-diagonal coupling times the signs
+// of its two sites is positive, and takes the absolute value of the
+// couplings (see gauge_sign). The signs are found by a breadth-first search
+// over the bonds with a nonzero coupling; a closed loop of bonds whose
+// couplings have a negative product (antiferromagnetic exchange on a
+// triangle, or on a periodic chain of odd length) cannot be signed: that is a
+// sign problem, and it is refused.
+void worm::set_gauge() {
+  gauge_sign.assign(Nsites, 0);
+  for (SiteIndex root = 0; root < Nsites; ++root) {
+    if (gauge_sign[root]) continue;
+    gauge_sign[root] = 1;
+    std::vector<SiteIndex> queue{root};
+    for (size_t q = 0; q < queue.size(); ++q) {
+      const SiteIndex s = queue[q];
+      for (size_t const d : zc[s]) {
+        const double c = bond_c[s][d].offdiag;
+        if (c == 0) continue;
+        const SiteIndex t = nb[s][d];
+        const int sign = c > 0 ? gauge_sign[s] : -gauge_sign[s];
+        if (!gauge_sign[t]) {
+          gauge_sign[t] = sign;
+          queue.push_back(t);
+        }
+        else if (gauge_sign[t] != sign)
+          throw std::runtime_error("The " + MyModel->offdiag_name() + " couplings have a negative product around a "
+                                   "closed loop of bonds (through sites " + std::to_string(s) + " and "
+                                   + std::to_string(t) + ", counted from 0), as antiferromagnetic exchange on a triangle or on a "
+                                   "periodic chain of odd length: no gauge makes their weights positive (a sign "
+                                   "problem), so pimc_worm cannot simulate them");
+      }
+    }
+  }
+  for (SiteIndex s = 0; s < Nsites; ++s)
+    for (size_t d = 0; d < zcmax; ++d) bond_c[s][d].offdiag = std::abs(bond_c[s][d].offdiag);
+}
+
 void worm::measure_density_matrix() {
   if (!periodic_bravais(3)) return;
   size_t dd = MyLatt->relNumbering(worm_head_it->link(), worm_tail_it->link());
   if (dd) {
-    hist_densmat[dd] += 1. / (C_worm);
+    hist_densmat[dd] += gauge_sign[worm_head_it->link()] * gauge_sign[worm_tail_it->link()] / (C_worm);
   }
   else {
     if (ModelClassifierName == "XXZ") {
@@ -675,7 +714,7 @@ void worm::measure_Gktau() {
   if (!periodic_bravais(2)) return;
   // r = r_tail - r_head, consistent with measure_density_matrix convention
   size_t r = (size_t)MyLatt->relNumbering(worm_head_it->link(), worm_tail_it->link());
-  const double inv_Cworm = 1.0 / C_worm;
+  const double inv_Cworm = gauge_sign[worm_head_it->link()] * gauge_sign[worm_tail_it->link()] / C_worm;
 
 
   double fractpart, intpart;
@@ -704,7 +743,7 @@ void worm::measure_G0tau() {
   fractpart = modf(dt, &intpart);
   size_t index = static_cast<size_t>(fractpart * hist_g0tau.size());
   if (index >= hist_g0tau.size()) throw std::runtime_error("index in measure_G0tau is out of bounds ");
-  hist_g0tau[index] += 1./(C_worm);
+  hist_g0tau[index] += gauge_sign[worm_head_it->link()] * gauge_sign[worm_tail_it->link()] / C_worm;
 }
 #endif
 

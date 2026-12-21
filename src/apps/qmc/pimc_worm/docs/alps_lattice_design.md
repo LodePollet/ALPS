@@ -149,8 +149,8 @@ runs: Bose-Hubbard on square, honeycomb and an open chain, XXZ on square; the
 same final configuration and measurements). `t_hop1`, `U_on0`, ... (ALPS: `t1`,
 `t'`, `U0`, ...) give a type its own value, the untyped name is the default
 (it must be given when typed values leave a type without one), a nonzero
-typed value for a type the lattice does not have is refused, and so is a
-negative off-diagonal coupling (below). The translation-invariant estimators
+typed value for a type the lattice does not have is refused, and a
+negative off-diagonal coupling is gauged away where it can be (below). The translation-invariant estimators
 are always measured: ALPS's site and bond types are those of the unit cell,
 so typed couplings keep the translation symmetry. Disorder (step 5) will
 need the run-time gate below.
@@ -165,8 +165,7 @@ Before, `UNISYS` decided three separate things at compile time:
    Measured today the difference is at most about 5 % (section 3.1).
 3. **Which measurements exist:** the translation-invariant ones only with `UNISYS`.
 
-Proposal (the first, third and fifth items are implemented, the fifth as a
-refusal of negative off-diagonal couplings, without the bipartite gauge):
+Proposal (the first, third and fifth items are implemented):
 
 - **Couplings indexed by ALPS site and bond types.** The model stays hard-coded,
   but each coupling has a value per type: `t_hop`, `V_nn`, `Jxy`, `Jzz` per bond
@@ -195,6 +194,14 @@ refusal of negative off-diagonal couplings, without the bipartite gauge):
   (frustrated ones included) check at start-up: off-diagonal couplings must be
   sign-free, i.e. ferromagnetic `Jxy`/positive `t`, or the lattice bipartite
   (`g.is_bipartite()`, `g.parity(s)`) so the sign can be gauged away.
+  Implemented in `worm::set_gauge` for every lattice, not only ALPS's, and
+  more generally than bipartiteness: a breadth-first search signs the sites
+  so that `sign_i sign_j` is the sign of each bond's coupling, which exists
+  exactly when every closed loop of bonds has a positive product of
+  couplings (mixed ferro- and antiferromagnetic bonds included); otherwise
+  the run is refused. Off-diagonal estimators carry `sign_head sign_tail`.
+  Checked against ED: a mixed-sign spin-1 kite, the spin-1/2 Heisenberg
+  chain with its alternating density matrix; the frustrated kite is refused.
 
 ### 3.1 What non-uniform couplings cost (measured December 2026)
 
@@ -305,7 +312,7 @@ it must provide before the switch:
   `honeycomb lattice` (three bond types) silently gives `t1 = t2 = 0`.
   Done for `pimc_worm_alps` (`t#`, `t'`, `V#`, `V'`, `U#`, `mu#`), tested on a
   typed graph against ED, and for ALPS's `spin` model as XXZ (`J#`, `Jz#`,
-  `Jxy#`, `J'`, `h#`, `local_S`), ferromagnetic `Jxy` only so far.
+  `Jxy#`, `J'`, `h#`, `local_S`), antiferromagnetic `Jxy` through the gauge.
 - Inhomogeneous and disordered couplings (section 3).
 - The measurements `worms` reports (energies, densities, correlations,
   winding and stiffness), with names mapped in the docs. `worms` has no
@@ -334,8 +341,8 @@ it must provide before the switch:
   input runs too. ALPS's `spin` model is XXZ with `Jzz = Jz`, `Jpm = -Jxy`
   (its exchange term is `Jxy (S+S- + h.c.)/2`), the same field sign
   (`-h Sz`) and `nmax = 2 local_S`, checked against ED for spin 1 on a typed
-  graph. An antiferromagnetic `Jxy` is refused until the bipartite gauge
-  (section 3, sign check) exists; `D`, `Gamma` and `K` are refused unless 0.
+  graph. An antiferromagnetic `Jxy` is taken through the gauge of section 3
+  (sign check); `D`, `Gamma` and `K` are refused unless 0.
 - ALPS 3.1 reads parameter files for its applications through one reader,
   `alps/parameter_input.hpp` (`read_params_file`: HDF5 `/parameters` or
   parameter text). Should `alps_input.hpp` use it instead of detecting

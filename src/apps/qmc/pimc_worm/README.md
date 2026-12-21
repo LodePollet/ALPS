@@ -96,9 +96,23 @@ the untyped one given as well when other types have none of their own, rather
 than leaving them `pimc_worm`'s defaults (`t_hop = 1`, `U_on = 4`, ...). The
 start-up output lists the coupling of every type. A nonzero typed coupling
 for a type the lattice does not have is refused (0, as in a generic `t' = 0`,
-is accepted), and so is a negative hopping (`t_hop`, `Jpm`), which would give
-negative weights. The other programs have one site and one bond type: they
+is accepted). The other programs have one site and one bond type: they
 take `t0`, `t1`, ... only if all are equal, and with `t` or `t0`.
+
+**Negative hopping.** A negative off-diagonal coupling (`t_hop < 0`, or
+`Jpm < 0`, an antiferromagnetic exchange) would give negative weights. At
+start-up every site gets a sign so that each bond with a negative coupling
+joins sites of opposite sign and each bond with a positive one sites of
+equal sign. The gauge transformation `b_i -> sign_i b_i` then makes every
+coupling positive and leaves the spectrum, the energies, densities,
+density correlations and windings unchanged; the off-diagonal estimators
+(`Density_Matrix`, `Greenfun_*`) are measured with the factor
+`sign_i sign_j` and so are those of the model as given. This works on any
+lattice, with any mix of signs, as long as the couplings around every closed
+loop of bonds have a positive product; otherwise (antiferromagnetic exchange
+on the triangular lattice, on a triangle of a graph, or across a periodic
+direction of odd length) there is a genuine sign problem, and the run is
+refused.
 
 | CMake option | Default | Effect |
 |---|---|---|
@@ -168,21 +182,20 @@ data = pyalps.loadMeasurements(pyalps.getResultFiles(prefix='parm'), 'Stiffness'
 | `SWEEPS`, `THERMALIZATION`, `SEED` | `sweeps`, `thermalization`, `seed` |
 | `LATTICE`, `L`, `W`, `H` | `Lx`, `Ly`, `Lz` of `pimc_worm_<lattice>`, whose `LATTICE` must match (`"square lattice"` for `pimc_worm_square`) and which refuse a `GRAPH`; `pimc_worm_alps` reads them itself |
 
-ALPS's `spin` model is `pimc_worm`'s XXZ model: its exchange term
-`Jxy (S+_i S-_j + h.c.)/2` is XXZ's `-Jpm (S+_i S-_j + h.c.)/2`. An
-antiferromagnetic `Jxy > 0` is refused: it makes the weights negative, and
-the gauge transformation that removes this sign on bipartite lattices is not
-implemented. `D`, `Gamma` and `K` are refused unless 0; all sites have the
-spin `local_S` (a typed `local_S1` only if equal to it), and `Nmax` is
-refused. A bond type from 1 on needs both `Jz` and `Jxy` of its own, or
-neither. The spin names are read with `MODEL = "spin"` only, and the boson
-Hubbard ones (`t`, `U`, ...) are then refused. A model named by `MODEL`
-starts from ALPS's defaults (`U = mu = 0`; `J = h = 0`), not from
-`pimc_worm`'s (`U_on = 4`, `mu = 0.7`; `Jpm = Jzz = 1`, `h = 0.2`), except
-for `Nmax`, which ALPS leaves unbounded and `pimc_worm` sets to 10: with
-`U = 0`, give it. Couplings must be numbers; expressions such as `-1/2` or
-`0.5*J`, which ALPS evaluates, are refused. A `pimc_worm` sweep is one worm cycle, not a sweep over the lattice, and a run
-also ends after `runtimelimit` seconds (default 60).
+ALPS's `spin` model is `pimc_worm`'s XXZ model: its exchange term `Jxy (S+_i
+S-_j + h.c.)/2` is XXZ's `-Jpm (S+_i S-_j + h.c.)/2`. An antiferromagnetic
+`Jxy > 0` gives `Jpm < 0` (see "Negative hopping" above). `D`, `Gamma` and `K`
+are refused unless 0; all sites have the spin `local_S` (a typed `local_S1`
+only if equal to it), and `Nmax` is refused. A bond type from 1 on needs both
+`Jz` and `Jxy` of its own, or neither. The spin names are read with `MODEL =
+"spin"` only, and the boson Hubbard ones (`t`, `U`, ...) are then refused. A
+model named by `MODEL` starts from ALPS's defaults (`U = mu = 0`; `J = h =
+0`), not from `pimc_worm`'s (`U_on = 4`, `mu = 0.7`; `Jpm = Jzz = 1`, `h =
+0.2`), except for `Nmax`, which ALPS leaves unbounded and `pimc_worm` sets to
+10: with `U = 0`, give it. Couplings must be numbers; expressions such as
+`-1/2` or `0.5*J`, which ALPS evaluates, are refused. A `pimc_worm` sweep is
+one worm cycle, not a sweep over the lattice, and a run also ends after
+`runtimelimit` seconds (default 60).
 
 Besides its own observables, `pimc_worm` measures three under the names of
 ALPS's older `worm`: `Energy` (= `Total_Energy`), `Density`
