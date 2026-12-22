@@ -135,7 +135,7 @@ layout above was chosen instead, and neither correlation is measured on a
 `GRAPH` or a lattice with an open direction (the open chain, `ladder`), with
 a start-up warning; with a disorder file they are the translation average,
 also with a warning. `G(k, omega_n)` keeps its `Lx * Ly` FFT and one site per
-cell. `compare.py` in `test/` reads the row `b1 = 0` against the exact
+cell; on a 3D lattice `Nfreq > 0` stops with an error. `compare.py` in `test/` reads the row `b1 = 0` against the exact
 values per site.
 
 ## 3. `UNIFORM` and the coupling back into the model

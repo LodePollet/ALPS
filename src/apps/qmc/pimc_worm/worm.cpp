@@ -243,6 +243,9 @@ worm::worm(parameters_type const & parameters, std::size_t seed_offset) : alps::
 
 #ifdef MATSUBARA_MEAS
   Nfreq = parameters["Nfreq"].as<size_t>();
+  if (Nfreq > 0 && MyLatt->get_dim() > 2)  // fft2d transforms x and y only
+    throw std::runtime_error("Nfreq > 0 needs a lattice of one or two dimensions: G(k, omega_n) "
+                             "has no Fourier transform in three; set Nfreq = 0");
   if (Nfreq > 0) {
     hist_grtau_re.assign((size_t)Nsites * Nfreq, 0.);
     hist_grtau_im.assign((size_t)Nsites * Nfreq, 0.);
