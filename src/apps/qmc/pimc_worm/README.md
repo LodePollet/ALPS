@@ -163,7 +163,7 @@ density. On a `GRAPH` and on lattices with an open direction (the open
 chain, `ladder`) neither is measured, and a start-up warning says so.
 `Density_Distribution`, the density of every site, is measured on every
 lattice. The Green functions need one site per cell, periodic boundaries
-and no disorder file.
+in every direction and no disorder file; otherwise they are not measured.
 
 | CMake option | Default | Effect |
 |---|---|---|

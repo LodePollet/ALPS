@@ -576,22 +576,11 @@ static void fft2d(std::vector<std::complex<double>>& data, size_t Lx, size_t Ly)
 } // anonymous namespace
 #endif
 
-// Translation-invariant estimators need a single-site unit cell and
-// periodic boundaries in the first maxdim directions.
-bool worm::periodic_bravais(size_t maxdim) const {
+// Translation-invariant estimators (the Green functions) need a single-site
+// unit cell, no disorder and a lattice periodic in every direction.
+bool worm::periodic_bravais() const {
   if (disordered) return false;  // couplings of single sites or bonds break translation symmetry
-#ifdef PIMC_WORM_ALPS_LATTICE
-  if (MyLatt->get_dim() == 0) return false;  // a graph
-  if (MyLatt->get_nbasis() > 1) return false;
-  for (size_t d = 0; d < std::min(MyLatt->get_dim(), maxdim); ++d)
-    if (!MyLatt->is_periodic(d)) return false;
-#else
-  static const char* const pbc[] = {"pbcx", "pbcy", "pbcz"};
-  if (LATTICE::n_basis > 1) return false;
-  for (size_t d = 0; d < std::min(LATTICE::dim, maxdim); ++d)
-    if (!parameters[pbc[d]].as<bool>()) return false;
-#endif
-  return true;
+  return MyLatt->get_nbasis() == 1 && periodic_lattice();
 }
 
 // Lattices periodic in every direction, not a graph.
@@ -607,6 +596,44 @@ void worm::measure_corrfun() {
   vector<double> dens_distr(Nsites);
   for (auto i=0; i < Nsites; i++) dens_distr[i] = state_eval[dummy_it[i]->before()];
   measurements["Density_Distribution"] << dens_distr;
+
+#ifdef MATSUBARA_MEAS
+  // G(k, omega_n) Matsubara measurement
+  if (Nfreq > 0 && periodic_bravais()) {
+    const size_t Lx = MyLatt->get_Ls(0);
+    const size_t Ly = (MyLatt->get_dim() > 1 ? MyLatt->get_Ls(1) : 1);
+    const double norm = hist_dm_fac / Nmeasure2;
+    vector<double> gk_re((size_t)Nsites * Nfreq);
+    vector<double> gk_im((size_t)Nsites * Nfreq);
+    std::vector<std::complex<double>> buf((size_t)Nsites);
+    for (size_t n = 0; n < Nfreq; n++) {
+      for (size_t r = 0; r < (size_t)Nsites; r++)
+        buf[r] = std::complex<double>(hist_grtau_re[r*Nfreq + n],
+                                      hist_grtau_im[r*Nfreq + n]) * norm;
+      fft2d(buf, Lx, Ly);
+      for (size_t k = 0; k < (size_t)Nsites; k++) {
+        gk_re[k*Nfreq + n] = buf[k].real() * Nsites;
+        gk_im[k*Nfreq + n] = buf[k].imag() * Nsites;
+      }
+    }
+    std::fill(hist_grtau_re.begin(), hist_grtau_re.end(), 0.);
+    std::fill(hist_grtau_im.begin(), hist_grtau_im.end(), 0.);
+    measurements["Greenfun_k_omega_re"] << gk_re;
+    measurements["Greenfun_k_omega_im"] << gk_im;
+  }
+
+  // Direct binned G(k=0, tau) diagnostic (bypasses the Fourier transform
+  // entirely -- sums over all r with equal weight, since e^{-i*0*r}=1).
+  if (Ntau_bins > 0 && periodic_bravais()) {
+    const double dtau_bin = beta / Ntau_bins;
+    vector<double> g0tau(Ntau_bins);
+    for (size_t i = 0; i < Ntau_bins; i++) {
+      g0tau[i] = hist_g0tau[i] * hist_dm_fac / Nmeasure2 / dtau_bin * Nsites;
+    }
+    std::fill(hist_g0tau.begin(), hist_g0tau.end(), 0.);
+    measurements["Greenfun_k0_tau_binned"] << g0tau;
+  }
+#endif
 
   // The correlation functions need periodic boundaries in every direction;
   // see corr_class for their layout.
@@ -635,44 +662,6 @@ void worm::measure_corrfun() {
   measurements["Density_Matrix"] << hist_dm;
   measurements["DensDens_CorrFun"] << hist_dd;
   for (size_t i=0; i < hist_densmat.size(); i++) hist_densmat[i] = 0;
-
-#ifdef MATSUBARA_MEAS
-  // G(k, omega_n) Matsubara measurement
-  if (Nfreq > 0) {
-    const size_t Lx = MyLatt->get_Ls(0);
-    const size_t Ly = (MyLatt->get_dim() > 1 ? MyLatt->get_Ls(1) : 1);
-    const double norm = hist_dm_fac / Nmeasure2;
-    vector<double> gk_re((size_t)Nsites * Nfreq);
-    vector<double> gk_im((size_t)Nsites * Nfreq);
-    std::vector<std::complex<double>> buf((size_t)Nsites);
-    for (size_t n = 0; n < Nfreq; n++) {
-      for (size_t r = 0; r < (size_t)Nsites; r++)
-        buf[r] = std::complex<double>(hist_grtau_re[r*Nfreq + n],
-                                      hist_grtau_im[r*Nfreq + n]) * norm;
-      fft2d(buf, Lx, Ly);
-      for (size_t k = 0; k < (size_t)Nsites; k++) {
-        gk_re[k*Nfreq + n] = buf[k].real() * Nsites;
-        gk_im[k*Nfreq + n] = buf[k].imag() * Nsites;
-      }
-    }
-    std::fill(hist_grtau_re.begin(), hist_grtau_re.end(), 0.);
-    std::fill(hist_grtau_im.begin(), hist_grtau_im.end(), 0.);
-    measurements["Greenfun_k_omega_re"] << gk_re;
-    measurements["Greenfun_k_omega_im"] << gk_im;
-  }
-
-  // Direct binned G(k=0, tau) diagnostic (bypasses the Fourier transform
-  // entirely -- sums over all r with equal weight, since e^{-i*0*r}=1).
-  if (Ntau_bins > 0) {
-    const double dtau_bin = beta / Ntau_bins;
-    vector<double> g0tau(Ntau_bins);
-    for (size_t i = 0; i < Ntau_bins; i++) {
-      g0tau[i] = hist_g0tau[i] * hist_dm_fac / Nmeasure2 / dtau_bin * Nsites;
-    }
-    std::fill(hist_g0tau.begin(), hist_g0tau.end(), 0.);
-    measurements["Greenfun_k0_tau_binned"] << g0tau;
-  }
-#endif
 }
 
 
@@ -779,7 +768,7 @@ void worm::measure_density_matrix() {
 #ifdef MATSUBARA_MEAS
 void worm::measure_Gktau() {
   if (Nfreq == 0) return;
-  if (!periodic_bravais(2)) return;
+  if (!periodic_bravais()) return;
   // r = r_tail - r_head, consistent with measure_density_matrix convention
   size_t r = (size_t)MyLatt->relNumbering(worm_head_it->link(), worm_tail_it->link());
   const double inv_Cworm = gauge_sign[worm_head_it->link()] * gauge_sign[worm_tail_it->link()] / C_worm;
@@ -800,7 +789,7 @@ void worm::measure_Gktau() {
 
 void worm::measure_G0tau() {
   if (Ntau_bins == 0) return;
-  if (!periodic_bravais(2)) return;
+  if (!periodic_bravais()) return;
   // Direct G(k=0,tau) estimator: sum over all r with equal weight (no
   // phase factor, since k=0), no special-casing -- deliberately the
   // simplest possible analog of measure_Gktau's per-step accumulation,

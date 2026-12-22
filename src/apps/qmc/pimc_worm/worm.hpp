@@ -286,7 +286,7 @@ private:
 
   LATTICE::Direction mWinding;
   std::vector<std::array<LATTICE::Direction, LATTICE::zcmax>> winding_element; // [site][direction]
-  bool periodic_bravais(size_t maxdim) const;
+  bool periodic_bravais() const;
   // Density_Matrix and DensDens_CorrFun are measured on lattices periodic in
   // every direction, in the classes (b1, b2, r) of a pair of sites: their
   // basis indices in the unit cell and the displacement r of their cells
