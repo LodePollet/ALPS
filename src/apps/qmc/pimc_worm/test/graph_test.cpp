@@ -445,6 +445,68 @@ TEST(Graph, DisorderFileAgreesWithExactDiagonalization) {
     std::filesystem::remove_all(dir);
 }
 
+// Density_Matrix and DensDens_CorrFun on ALPS's periodic honeycomb lattice
+// with L = 2 (8 sites, two per cell), in the classes (b1, b2, r) of a pair
+// of sites, index (b1 * 2 + b2) * 4 + r, r the displacement of their cells
+// (x fastest), averaged over the 4 pairs of a class. Bosons with t = 1,
+// U = 3, V = 0.3, mu = 1, n <= 2, T = 0.5; exact values from a full
+// diagonalization of the 6561 states, clean and with a disorder file. The
+// pair of A site 0 and B site 5 (class 5) is not a bond. Counting a pair in
+// one cell as one site would put classes 4 and 8 into the diagonal, without
+// the factor 2 of the basis Density_Matrix would be half, and from a single
+// reference site the classes of the other sublattice would be empty. The
+// same-site classes 0 and 12 of Density_Matrix are not <n>: they are only
+// compared with each other, equal on the clean lattice.
+TEST(Graph, HoneycombCorrelationsAgreeWithExactDiagonalization) {
+    std::filesystem::path const dir = work_dir();
+    std::filesystem::create_directories(dir);
+    std::filesystem::path const file = dir / "disorder.txt";
+    std::ofstream(file) << "# site mu\nsite 0 1.8\n# site U_on\nsite 5 1\n# bond i j t_hop\nbond 0 1 0.6\n"
+                           "bond 4 3 0.8\n# bond i j t_hop V_nn\nbond 2 5 1.4 0.6\n";
+    std::vector<std::string> const input{"--LATTICE=honeycomb lattice", "--L=2", "--MODEL=boson Hubbard", "--t=1",
+                                         "--U=3", "--V=0.3", "--mu=1", "--Nmax=2", "--T=0.5",
+                                         "--thermalization=100000", "--sweeps=1000000"};
+    struct exact_correlations {
+        std::vector<std::string> extra;
+        double energy;
+        std::vector<double> dm, dd;
+    };
+    exact_correlations const cases[] = {
+        {{}, -18.308291,
+         {0, 0.689690, 0.689690, 0.689690, 0.751669, 0.667670, 0.751669, 0.751669,
+          0.751669, 0.667670, 0.751669, 0.751669, 0, 0.689690, 0.689690, 0.689690},
+         {1.321630, 0.892524, 0.892524, 0.892524, 0.813194, 0.896808, 0.813194, 0.813194,
+          0.813194, 0.896808, 0.813194, 0.813194, 1.321630, 0.892524, 0.892524, 0.892524}},
+        {{"--disorder_file=" + file.string()}, -19.062799,
+         {0, 0.691368, 0.683201, 0.685816, 0.743119, 0.666733, 0.756276, 0.764968,
+          0.743119, 0.666733, 0.756276, 0.764968, 0, 0.696696, 0.687783, 0.690456},
+         {1.351424, 0.920561, 0.920744, 0.923006, 0.852538, 0.935662, 0.844119, 0.835365,
+          0.852538, 0.935662, 0.844119, 0.835365, 1.375389, 0.930325, 0.934063, 0.932897}},
+    };
+    for (auto const& c : cases) {
+        std::vector<std::string> in = input;
+        in.insert(in.end(), c.extra.begin(), c.extra.end());
+        auto const results = run_against_exact(in, {{"Total_Energy", c.energy}});
+        for (auto const& [name, exact] : {std::pair{"Density_Matrix", c.dm}, std::pair{"DensDens_CorrFun", c.dd}}) {
+            auto const mean = results[name].mean<std::vector<double>>();
+            auto const error = results[name].error<std::vector<double>>();
+            ASSERT_EQ(mean.size(), 16u) << name;
+            for (size_t i = 0; i < 16; ++i) {
+                if (exact[i] == 0) continue;  // a same-site class of Density_Matrix
+                EXPECT_LE(std::abs(mean[i] - exact[i]), 4 * error[i])
+                    << name << "[" << i << "] = " << mean[i] << " +/- " << error[i] << ", exact " << exact[i]
+                    << (c.extra.empty() ? "" : " (with the disorder file)");
+            }
+            // Without disorder the sublattices are equivalent, and so are
+            // their same-site classes.
+            if (c.extra.empty() && std::string(name) == "Density_Matrix")
+                EXPECT_LE(std::abs(mean[0] - mean[12]), 4 * std::hypot(error[0], error[12]))
+                    << "Density_Matrix[0] = " << mean[0] << ", [12] = " << mean[12];
+        }
+    }
+    std::filesystem::remove_all(dir);
+}
+
 // A file that leaves one negative hopping on the triangle is refused (the
 // file is applied before the gauge), and so is a bond between sites that are
 // not neighbors.

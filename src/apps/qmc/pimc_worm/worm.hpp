@@ -287,6 +287,16 @@ private:
   LATTICE::Direction mWinding;
   std::vector<std::array<LATTICE::Direction, LATTICE::zcmax>> winding_element; // [site][direction]
   bool periodic_bravais(size_t maxdim) const;
+  // Density_Matrix and DensDens_CorrFun are measured on lattices periodic in
+  // every direction, in the classes (b1, b2, r) of a pair of sites: their
+  // basis indices in the unit cell and the displacement r of their cells
+  // (relNumbering), at index (b1 * n_basis + b2) * n_cells + r.
+  bool periodic_lattice() const;
+  bool corr_measured = false;
+  size_t corr_n_basis = 1, corr_n_cells = 0;
+  size_t corr_class(SiteIndex s1, SiteIndex s2) const {
+    return ((s1 % corr_n_basis) * corr_n_basis + s2 % corr_n_basis) * corr_n_cells + MyLatt->relNumbering(s1, s2);
+  }
   
   DMatrix update_statistics;
   vector<double> nbtime;
@@ -315,7 +325,8 @@ private:
   std::vector<int> gauge_sign;
   void set_gauge();
   // Couplings of single sites and bonds from disorder_file (disorder.hpp);
-  // the translation-invariant estimators are then not measured.
+  // the Green functions are then not measured, and Density_Matrix and
+  // DensDens_CorrFun are averaged over translations.
   bool disordered = false;
   std::size_t disordered_sites = 0, disordered_bonds = 0;
   void set_disorder();

@@ -23,7 +23,7 @@ Everything goes through `lattice.hpp` and is copied into flat tables in the
 | `winding_element[d]` | `directions()`, integer crystal vectors | `mWinding += w[d] * dn` in `INSERTKINK`/`DELETEKINK` |
 | `get_Ls(i)` | `Lx, Ly, Lz` | `W^2 = mWinding^2 / L^2`, Matsubara k grid |
 | `relNumbering(s1,s2)` | translation index, `N_BASIS == 1` only | density matrix, density-density, G(k, omega) |
-| `pbcx/y/z`, `n_basis` | parameters | switch off correlation functions unless fully periodic Bravais |
+| `pbcx/y/z`, `n_basis` | parameters | switch off correlation functions unless periodic in every direction (section 2.4) |
 
 ## 2. Mapping onto `alps::graph_helper<>`
 
@@ -115,22 +115,28 @@ is adopted later:
 
 ### 2.4 Distances and correlation functions
 
-`relNumbering` becomes `g.distance(s1, s2)`, with `g.num_distances()` and
-`g.distance_labels()` written to the output. This lifts the present limits
-(single-site unit cell, all directions periodic): ALPS distance classes include
-the basis sites, and on inhomogeneous lattices fall back to all site pairs.
+Implemented (December 2026) for lattices periodic in every direction, with
+any number of sites in the unit cell. A pair of sites is classed by
+`(b1, b2, r)`: their positions in the unit cell and the displacement of their
+cells, `relNumbering` (x fastest). `Density_Matrix` and `DensDens_CorrFun`
+are vectors indexed by `(b1 * n_basis + b2) * n_cells + r`, each entry the
+average over the `n_cells` pairs of the class. With one site per cell this
+is the former vector over `r`, bit-identical. The worm's density-matrix
+estimator sums over all pairs already, so the basis needs only the factor
+`n_basis`; `DensDens_CorrFun` takes its snapshot from the sites of one cell,
+O(N n_basis) per measurement, and averages over all pairs, O(N^2), only with a
+disorder file, where the cells are not equivalent. Checked against exact
+diagonalization on ALPS's honeycomb `L = 2`, clean and with a disorder file.
 
-Two estimators change in substance:
-
-- `DensDens_CorrFun` now takes one snapshot relative to site 0. With distance
-  classes it can average over all pairs in a class, which is better statistics
-  at O(N^2) cost per measurement (every `Nmeasure2` steps). Keep the
-  reference-site version as an option if that cost matters.
-- `G(k, omega_n)` uses an `Lx * Ly` FFT. With ALPS, take `g.momenta()` and
-  coordinates; keep it to Bravais lattices first.
-
-`compare.py` in `test/` indexes these vectors by worm's `relNumbering`; it must
-map through the distance labels instead.
+This is not ALPS's `g.distance()`: ALPS puts the first direction slowest and
+the basis pair innermost, `r * n_basis^2 + b1 * n_basis + b2`, and on open
+directions or inhomogeneous lattices falls back to all N^2 site pairs. The
+layout above was chosen instead, and neither correlation is measured on a
+`GRAPH` or a lattice with an open direction (the open chain, `ladder`), with
+a start-up warning; with a disorder file they are the translation average,
+also with a warning. `G(k, omega_n)` keeps its `Lx * Ly` FFT and one site per
+cell. `compare.py` in `test/` reads the row `b1 = 0` against the exact
+values per site.
 
 ## 3. `UNIFORM` and the coupling back into the model
 
@@ -152,8 +158,9 @@ same final configuration and measurements). `t_hop1`, `U_on0`, ... (ALPS: `t1`,
 typed value for a type the lattice does not have is refused, and a
 negative off-diagonal coupling is gauged away where it can be (below). The translation-invariant estimators
 are measured with typed couplings: ALPS's site and bond types are those of
-the unit cell, so typed couplings keep the translation symmetry. A disorder
-file (step 5) switches them off at run time (below).
+the unit cell, so typed couplings keep the translation symmetry. With a
+disorder file (step 5) the correlation functions are averaged over
+translations and the Green functions are switched off (below).
 
 Before, `UNISYS` decided three separate things at compile time:
 
@@ -184,9 +191,10 @@ Proposal (all five items are implemented):
   (`Nsites * (nmax+1)`), store coefficients per site and bond and keep the
   occupation factors in shared tables (section 3.1). Implemented as the text
   file `disorder_file` (section 7), which overrides `site_c` and `bond_c`.
-- **Measurements gated at run time:** estimators indexed by translation
-  (`relNumbering`, `G(k, omega_n)`) are switched off when the lattice is
-  inhomogeneous or site/bond values come from a file; energies and densities
+- **Measurements gated at run time:** `Density_Matrix` and
+  `DensDens_CorrFun` need periodic boundaries in every direction (section
+  2.4) and are averaged over translations with a disorder file; `G(k, omega_n)`
+  also needs one site per cell and no disorder file; energies and densities
   (now `Density_Distribution` on every lattice) stay on, and winding and stiffness stay on whenever the lattice has periodic
   directions (section 2.3).
 - **Sign check:** the weights are used as probabilities. `XXZ` returns
@@ -332,7 +340,8 @@ it must provide before the switch:
    table and distances from `graph_helper`, behind worm's current interface;
    keep `UNISYS` and one `ZC` per build. Validate (5.1, 5.2).
 2. `ZC` dispatch, one executable.
-3. Correlation functions on ALPS distance classes; update `compare.py`.
+3. Correlation functions by basis pair and cell displacement; update
+   `compare.py`. Done (section 2.4).
 4. Type-indexed coupling tables; remove `UNISYS`. Done.
 5. Disorder input from a file. Done (`disorder.hpp`, README).
 
@@ -357,5 +366,6 @@ it must provide before the switch:
   `disorder` at the start, so checkpoints and output carry the realization.
   Checked against ED on the typed kite, per site.
 - `ZC` dispatch (A) or a single compile option (B)?
-- Is the single-reference-site `DensDens_CorrFun` intentional for cost, or
-  should it average over pairs?
+- Single-reference `DensDens_CorrFun` or an average over pairs? Decided: the
+  snapshot from the sites of one cell on clean lattices, the average over all
+  pairs with a disorder file (section 2.4).

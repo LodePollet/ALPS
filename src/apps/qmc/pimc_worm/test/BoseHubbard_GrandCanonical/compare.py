@@ -22,6 +22,16 @@ def close_enough(refval, testval, error):
         		print(f"WARNING: refval {refval} is not within sigma (but within 2 sigma) of testval {testval} ± {error}")
 	return within_range
 
+def site0_row(v, nsites):
+	"""The entries of pimc_worm's vector v, indexed by the class
+	(b1 * n_basis + b2) * n_cells + r of a pair of sites, for the pairs of
+	site 0 with sites j = 0, ..., nsites - 1, the order of the exact values."""
+	nb = v.size // nsites
+	if nb * nsites != v.size:
+		raise ValueError(f"{v.size} entries do not fit {nsites} sites")
+	nc = nsites // nb
+	return np.array([v[(j % nb) * nc + j // nb] for j in range(nsites)])
+
 def veccheck(ved,vmean,verr,tolfac=1):
 	assert ved.size == vmean.size and vmean.size == verr.size
 	assert tolfac > 0
@@ -37,13 +47,14 @@ try: #might not exist in edOut (json file)
 	dd_ed = np.array(edOut['dd'], dtype=float) 
 	dd = np.array(h5res['DensDens_CorrFun']['mean']['value'])
 	dderr = np.array(h5res['DensDens_CorrFun']['mean']['error'])
+	dd, dderr = site0_row(dd, dd_ed.size), site0_row(dderr, dd_ed.size)
 	if veccheck(dd_ed, dd, dderr):
 		print("success")
 	else:
 		print(dd_ed)
 		print(dd, dderr)
 	print()
-except:
+except KeyError:  # not in the exact values, or not measured
 	print("skip")
 	pass
 print()
@@ -53,6 +64,7 @@ try: #might not exist in edOut (json file)
 	dm_ed = np.array(edOut['dm'], dtype=float)
 	dm = np.array(h5res['Density_Matrix']['mean']['value'])
 	dmerr = np.array(h5res['Density_Matrix']['mean']['error'])
+	dm, dmerr = site0_row(dm, dm_ed.size), site0_row(dmerr, dm_ed.size)
 	##erase first element of dm and dmerr (distance 0)
 	#dm = dm[1:]
 	#dmerr = dmerr[1:]
@@ -61,7 +73,7 @@ try: #might not exist in edOut (json file)
 	else:
 		print(dm_ed)
 		print(dm, dmerr)
-except:
+except KeyError:  # not in the exact values, or not measured
 	print("skip")
 	pass
 print()

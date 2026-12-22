@@ -11,6 +11,8 @@
 
 #include "worm.hpp"
 
+#include <algorithm>
+
 void worm::print_params(std::ostream& os) const {
 #ifdef CAN_WINDOW
   os << "# config : CWINDOW                                  : yes\n";
@@ -47,10 +49,15 @@ void worm::print_params(std::ostream& os) const {
   else if (n_periodic == 0)
     os << "# no periodic lattice directions: Stiffness is not measured, the winding numbers are zero\n";
   MyModel->print_params(os);
-  if (disordered)
+  if (!corr_measured)
+    os << "# WARNING: Density_Matrix and DensDens_CorrFun are not measured: they need a lattice periodic in "
+          "every direction, and this one " << (MyLatt->get_dim() == 0 ? "is a graph" : "has open directions") << "\n";
+  if (disordered) {
     os << "# couplings from disorder_file " << parameters["disorder_file"].as<std::string>() << " : "
-       << disordered_sites << (disordered_sites == 1 ? " site, " : " sites, ") << disordered_bonds << (disordered_bonds == 1 ? " bond" : " bonds") << " (the others as above); Density_Matrix, "
-       << "DensDens_CorrFun and the Green functions are not measured\n";
+       << disordered_sites << (disordered_sites == 1 ? " site, " : " sites, ") << disordered_bonds << (disordered_bonds == 1 ? " bond" : " bonds") << " (the others as above)\n";
+    os << "# WARNING: with disorder_file, " << (corr_measured ? "Density_Matrix and DensDens_CorrFun are averaged "
+          "over translations (over all pairs of sites in a class), and " : "") << "the Green functions are not measured\n";
+  }
 }
 
 
@@ -162,7 +169,19 @@ void worm::load(alps::hdf5::archive & ar) {
   ar["checkpoint/configuration/nrvertex"] >> nrvertex;
   ar["checkpoint/configuration/nr_of_particles"] >> number_of_particles;
   ar["checkpoint/configuration/state"] >> state;
-  ar["checkpoint/configuration/hist_densmat"] >> hist_densmat;
+  {
+    // Checkpoints written before the classes (b1, b2, r) hold Nsites entries,
+    // zero where Density_Matrix was not measured then; the entries are
+    // dropped where it is not measured now.
+    std::vector<double> saved;
+    ar["checkpoint/configuration/hist_densmat"] >> saved;
+    if (saved.size() == hist_densmat.size())
+      hist_densmat = saved;
+    else if (corr_measured && std::any_of(saved.begin(), saved.end(), [](double x) { return x != 0.; }))
+      throw std::runtime_error("the checkpoint holds a Density_Matrix of " + std::to_string(saved.size())
+                               + " entries, not " + std::to_string(hist_densmat.size())
+                               + ": it was written by a pimc_worm with another layout; restart the run");
+  }
 #ifdef MATSUBARA_MEAS
   if (Nfreq > 0) {
     ar["checkpoint/configuration/hist_grtau_re"] >> hist_grtau_re;

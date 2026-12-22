@@ -73,7 +73,8 @@ The lattice library is found as in other ALPS programs, or through
 `LATTICE_LIBRARY`; in a build tree, set `ALPS_XML_PATH` to
 `src/alps/resources`. Sites are numbered as in the ALPS lattice, with the last
 dimension running fastest, so per-site output is ordered differently from
-`pimc_worm_<lattice>`; the correlation functions are indexed as before. ALPS's
+`pimc_worm_<lattice>`; the correlation functions are indexed by cell
+displacements as below. ALPS's
 `honeycomb lattice` has the primitive vectors `a1` and `a2` where worm's
 `honeycomb` has `a2` and `a2 - a1`, so the two winding-number components
 differ, while their lattices agree on an `L x L` torus. See
@@ -141,9 +142,28 @@ two sites are joined twice. Negative hoppings from the file go through the
 gauge above. The file is read once, when the run starts, and its text is
 kept as the parameter `disorder`, in the checkpoint and in the output: a
 restored run keeps its couplings when the file changes. With a file,
-`Density_Matrix`, `DensDens_CorrFun` and the Green functions, which assume
-translation symmetry, are not measured; energies, densities,
-`Density_Distribution` (on any lattice) and the winding numbers are.
+`Density_Matrix` and `DensDens_CorrFun` are averaged over translations (the
+lattice no longer has that symmetry, and a start-up warning says so;
+`DensDens_CorrFun` then sums over all pairs of sites, O(N^2) work every
+`Nmeasure2` updates, so raise `Nmeasure2` on large lattices), and the
+Green functions are not measured; energies, densities, `Density_Distribution`
+and the winding numbers are measured as without a file.
+
+**Correlation functions.** `Density_Matrix` and `DensDens_CorrFun` are
+measured on lattices periodic in every direction, with any number of sites
+in the unit cell. A pair of sites falls into the class `(b1, b2, r)`: the
+positions `b1` and `b2` of its sites in their unit cells and the
+displacement `r` of the second cell from the first, counted as the cells are,
+`x` running fastest. The class is entry `(b1 * n_basis + b2) * n_cells + r`:
+an `n_basis x n_basis` matrix of vectors over the `n_cells` cells, each entry
+the average over the `n_cells` pairs of the class of `<b+_i b_j>` and of
+`<n_i n_j>`. With one site per cell this is the vector over `r` of before. The
+same-site entries of `Density_Matrix` (`b1 = b2`, `r = 0`) are not the
+density. On a `GRAPH` and on lattices with an open direction (the open
+chain, `ladder`) neither is measured, and a start-up warning says so.
+`Density_Distribution`, the density of every site, is measured on every
+lattice. The Green functions need one site per cell, periodic boundaries
+and no disorder file.
 
 | CMake option | Default | Effect |
 |---|---|---|
@@ -279,7 +299,6 @@ cd .. && python compare.py chain
 ## Not yet integrated
 
 The models stay in `model.hpp`. `pimc_worm_alps` is the first step towards
-ALPS lattices; the remaining steps (one executable for all lattices,
-correlation functions on ALPS distance classes, couplings by site and bond
-type) are described in [docs/alps_lattice_design.md](docs/alps_lattice_design.md).
+ALPS lattices; the remaining step, one executable for all lattices, is
+described in [docs/alps_lattice_design.md](docs/alps_lattice_design.md).
 The exact-diagonalization comparisons are not yet registered with CTest.

@@ -236,8 +236,10 @@ worm::worm(parameters_type const & parameters, std::size_t seed_offset) : alps::
     << alps::accumulators::LogBinningAccumulator<vector<double> >("Greenfun_k0_tau_binned")
 #endif
   ;
-  hist_densmat.resize(Nsites);
-  for (size_t i=0; i < hist_densmat.size(); i++) hist_densmat[i] = 0;
+  corr_measured = periodic_lattice();
+  corr_n_basis = MyLatt->get_nbasis();
+  corr_n_cells = Nsites / corr_n_basis;
+  hist_densmat.assign(corr_measured ? corr_n_basis * corr_n_basis * corr_n_cells : 0, 0.);
 
 #ifdef MATSUBARA_MEAS
   Nfreq = parameters["Nfreq"].as<size_t>();
@@ -592,31 +594,45 @@ bool worm::periodic_bravais(size_t maxdim) const {
   return true;
 }
 
+// Lattices periodic in every direction, not a graph.
+bool worm::periodic_lattice() const {
+  if (MyLatt->get_dim() == 0) return false;
+  for (size_t d = 0; d < MyLatt->get_dim(); ++d)
+    if (!MyLatt->is_periodic(d)) return false;
+  return true;
+}
+
 void worm::measure_corrfun() {
   // The density of every site, on any lattice.
   vector<double> dens_distr(Nsites);
   for (auto i=0; i < Nsites; i++) dens_distr[i] = state_eval[dummy_it[i]->before()];
   measurements["Density_Distribution"] << dens_distr;
 
-  // The correlation functions need translation symmetry and periodic boundaries.
-  if (!periodic_bravais(3)) return;
+  // The correlation functions need periodic boundaries in every direction;
+  // see corr_class for their layout.
+  if (!corr_measured) return;
   vector<double> hist_dd(hist_densmat.size(), 0.);
-  for (auto i=0; i < Nsites; i++) {
-    size_t dist = MyLatt->relNumbering(0,i);
-    if (hist_dd[dist] == 0) {
-        hist_dd[dist] = state_eval[dummy_it[0]->before()] * state_eval[dummy_it[i]->before()];
-    }
+  if (!disordered) {
+    // From the sites of one cell: the other cells are equivalent.
+    for (SiteIndex b = 0; b < static_cast<SiteIndex>(corr_n_basis); b++)
+      for (SiteIndex i = 0; i < Nsites; i++)
+        hist_dd[corr_class(b, i)] = state_eval[dummy_it[b]->before()] * state_eval[dummy_it[i]->before()];
+  }
+  else {
+    // Averaged over the cells, which are not equivalent.
+    for (SiteIndex j = 0; j < Nsites; j++)
+      for (SiteIndex i = 0; i < Nsites; i++)
+        hist_dd[corr_class(j, i)] += state_eval[dummy_it[j]->before()] * state_eval[dummy_it[i]->before()];
+    for (double& x : hist_dd) x /= corr_n_cells;
   }
 
+  // Each class holds n_cells pairs of the Nsites the worm's head visits.
   vector<double> hist_dm(hist_densmat.size());
-  //vector<double> hist_dm2(hist_densmat.size());
-  //double norm = av_dens_Nmeasure2 * 1. / Nmeasure2 * Nmeasure * 1. / Nsites;
   for (size_t i=0; i < hist_dm.size(); i++) {
-    hist_dm[i] = hist_densmat[i] * hist_dm_fac / Nmeasure2;
+    hist_dm[i] = hist_densmat[i] * hist_dm_fac / Nmeasure2 * corr_n_basis;
   }
- 
+
   measurements["Density_Matrix"] << hist_dm;
-  //measurements["Density_Matrix2"] << hist_dm2;
   measurements["DensDens_CorrFun"] << hist_dd;
   for (size_t i=0; i < hist_densmat.size(); i++) hist_densmat[i] = 0;
 
@@ -736,9 +752,9 @@ void worm::set_gauge() {
 }
 
 void worm::measure_density_matrix() {
-  if (!periodic_bravais(3)) return;
-  size_t dd = MyLatt->relNumbering(worm_head_it->link(), worm_tail_it->link());
-  if (dd) {
+  if (!corr_measured) return;
+  size_t const dd = corr_class(worm_head_it->link(), worm_tail_it->link());
+  if (worm_head_it->link() != worm_tail_it->link()) {
     hist_densmat[dd] += gauge_sign[worm_head_it->link()] * gauge_sign[worm_tail_it->link()] / (C_worm);
   }
   else {
@@ -749,12 +765,12 @@ void worm::measure_density_matrix() {
       if (worm_at_stop == +1) {
         int outer_dens = worm_tail_it->before();
         int inner_dens = worm_tail_it->after();
-        hist_densmat[0] += (outer_dens > inner_dens ? 0.5/C_worm : outer_dens/( inner_dens * 2 * C_worm  ) );
+        hist_densmat[dd] += (outer_dens > inner_dens ? 0.5/C_worm : outer_dens/( inner_dens * 2 * C_worm  ) );
       }
       else {
         int outer_dens = worm_tail_it->after();
         int inner_dens = worm_tail_it->before();
-        hist_densmat[0] += (outer_dens > inner_dens ? 0.5/C_worm : outer_dens/( inner_dens * 2*C_worm  ) );
+        hist_densmat[dd] += (outer_dens > inner_dens ? 0.5/C_worm : outer_dens/( inner_dens * 2*C_worm  ) );
       }
     }
   }
