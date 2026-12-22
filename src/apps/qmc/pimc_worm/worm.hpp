@@ -314,6 +314,11 @@ private:
   // gauge_sign[i] gauge_sign[j] times that of the gauged one.
   std::vector<int> gauge_sign;
   void set_gauge();
+  // Couplings of single sites and bonds from disorder_file (disorder.hpp);
+  // the translation-invariant estimators are then not measured.
+  bool disordered = false;
+  std::size_t disordered_sites = 0, disordered_bonds = 0;
+  void set_disorder();
   // Occupation-number factors, indexed by n - nmin.
   std::vector<double> site_interaction_factor;
   std::vector<double> site_field_factor;

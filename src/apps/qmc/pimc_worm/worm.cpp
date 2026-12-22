@@ -10,6 +10,7 @@
 *****************************************************************************/
 
 #include "worm.hpp"
+#include "disorder.hpp"
 #include <cmath>
 #include <set>
 
@@ -57,6 +58,15 @@ void worm::define_parameters(parameters_type & parameters) {
   
   LATTICE::Base::define_parameters(parameters);
   model::define_parameters(parameters);
+
+  // The file is read once, at the start: its text is kept as a parameter, so
+  // the run and its checkpoint keep the couplings even if the file changes.
+  if (parameters.supplied("disorder"))
+    throw std::runtime_error("disorder is set from disorder_file; give disorder_file");
+  parameters.define<std::string>("disorder_file", "", "text file with the couplings of single sites and bonds")
+            .define<std::string>("disorder", "", "the contents of disorder_file at the start of the run");
+  if (!parameters["disorder_file"].as<std::string>().empty())
+    parameters["disorder"] = pimc_worm_disorder::read_file(parameters["disorder_file"].as<std::string>());
 
 #ifdef MATSUBARA_MEAS
   parameters.define<size_t>("Nfreq", 0, "number of non-negative bosonic Matsubara frequencies n for G(k,omega_n); 0 disables measurement");
@@ -192,6 +202,7 @@ worm::worm(parameters_type const & parameters, std::size_t seed_offset) : alps::
       for (size_t d = 0; d < zcmax; ++d)
         bond_c[s][d] = (nb[s][d] != -1 ? MyModel->bond_couplings(MyLatt->bond_type(s, d)) : model::bond_coupling{0., 0.});
     }
+    set_disorder();  // before the gauge, which must see the signs of the file's couplings
     set_gauge();
   }
 
@@ -566,6 +577,7 @@ static void fft2d(std::vector<std::complex<double>>& data, size_t Lx, size_t Ly)
 // Translation-invariant estimators need a single-site unit cell and
 // periodic boundaries in the first maxdim directions.
 bool worm::periodic_bravais(size_t maxdim) const {
+  if (disordered) return false;  // couplings of single sites or bonds break translation symmetry
 #ifdef PIMC_WORM_ALPS_LATTICE
   if (MyLatt->get_dim() == 0) return false;  // a graph
   if (MyLatt->get_nbasis() > 1) return false;
@@ -581,16 +593,19 @@ bool worm::periodic_bravais(size_t maxdim) const {
 }
 
 void worm::measure_corrfun() {
-  //Corrfun is only measured for periodic boundary conditions
+  // The density of every site, on any lattice.
+  vector<double> dens_distr(Nsites);
+  for (auto i=0; i < Nsites; i++) dens_distr[i] = state_eval[dummy_it[i]->before()];
+  measurements["Density_Distribution"] << dens_distr;
+
+  // The correlation functions need translation symmetry and periodic boundaries.
   if (!periodic_bravais(3)) return;
   vector<double> hist_dd(hist_densmat.size(), 0.);
-  vector<double> dens_distr(Nsites);
   for (auto i=0; i < Nsites; i++) {
     size_t dist = MyLatt->relNumbering(0,i);
     if (hist_dd[dist] == 0) {
         hist_dd[dist] = state_eval[dummy_it[0]->before()] * state_eval[dummy_it[i]->before()];
     }
-   dens_distr[i] = state_eval[dummy_it[i]->before()];
   }
 
   vector<double> hist_dm(hist_densmat.size());
@@ -600,7 +615,6 @@ void worm::measure_corrfun() {
     hist_dm[i] = hist_densmat[i] * hist_dm_fac / Nmeasure2;
   }
  
-  measurements["Density_Distribution"] << dens_distr;
   measurements["Density_Matrix"] << hist_dm;
   //measurements["Density_Matrix2"] << hist_dm2;
   measurements["DensDens_CorrFun"] << hist_dd;
@@ -645,6 +659,44 @@ void worm::measure_corrfun() {
 #endif
 }
 
+
+// Overrides site_c and bond_c with the couplings of the parameter
+// `disorder`, the text of disorder_file. A bond line sets both of the bond's
+// neighbor slots.
+void worm::set_disorder() {
+  if (!parameters.exists("disorder")) return;  // a checkpoint from before disorder_file
+  std::string const text = parameters["disorder"].as<std::string>();
+  if (text.empty() && parameters["disorder_file"].as<std::string>().empty()) return;
+  std::string const name = "disorder_file " + parameters["disorder_file"].as<std::string>();
+  auto const values = pimc_worm_disorder::parse(text, name, Nsites, MyModel->site_coupling_names(),
+                                                MyModel->bond_coupling_names());
+  for (auto const& site : values.sites)
+    for (auto const& c : site.second)
+      (c.first == 0 ? site_c[site.first].interaction : site_c[site.first].field) = c.second;
+  for (auto const& bond : values.bonds) {
+    SiteIndex const i = bond.first.first, j = bond.first.second;
+    std::vector<size_t> slots;
+    for (size_t const d : zc[i])
+      if (nb[i][d] == j) slots.push_back(d);
+    std::string const b = std::to_string(i) + "-" + std::to_string(j);
+    if (slots.empty())
+      throw std::runtime_error(name + ": sites " + std::to_string(i) + " and " + std::to_string(j)
+                               + " are not neighbors, so there is no bond " + b);
+    if (slots.size() > 1)
+      throw std::runtime_error(name + ": sites " + std::to_string(i) + " and " + std::to_string(j)
+                               + " are joined by more than one bond (a lattice this small wraps around), so a "
+                                 "line for bond " + b + " is ambiguous");
+    size_t const d = slots.front();
+    size_t const back = opposite_direction[i][d];
+    for (auto const& c : bond.second) {
+      (c.first == 0 ? bond_c[i][d].diag : bond_c[i][d].offdiag) = c.second;
+      (c.first == 0 ? bond_c[j][back].diag : bond_c[j][back].offdiag) = c.second;
+    }
+  }
+  disordered = true;
+  disordered_sites = values.sites.size();
+  disordered_bonds = values.bonds.size();
+}
 
 // Signs every site so that each bond's off-diagonal coupling times the signs
 // of its two sites is positive, and takes the absolute value of the

@@ -47,7 +47,10 @@ void worm::print_params(std::ostream& os) const {
   else if (n_periodic == 0)
     os << "# no periodic lattice directions: Stiffness is not measured, the winding numbers are zero\n";
   MyModel->print_params(os);
-  
+  if (disordered)
+    os << "# couplings from disorder_file " << parameters["disorder_file"].as<std::string>() << " : "
+       << disordered_sites << (disordered_sites == 1 ? " site, " : " sites, ") << disordered_bonds << (disordered_bonds == 1 ? " bond" : " bonds") << " (the others as above); Density_Matrix, "
+       << "DensDens_CorrFun and the Green functions are not measured\n";
 }
 
 

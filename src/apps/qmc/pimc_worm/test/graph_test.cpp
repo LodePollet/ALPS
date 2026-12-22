@@ -38,6 +38,8 @@
 
 #include "../worm.hpp"
 #include "../alps_input.hpp"
+#include "../disorder.hpp"
+#include <fstream>
 
 #include <alps/hdf5/archive.hpp>
 #include <alps/mc/api.hpp>
@@ -382,4 +384,121 @@ TEST(Graph, SpinBondTypeWithOnlyJzIsRefused) {
             << e.what();
     }
     std::filesystem::remove_all(work_dir());
+}
+
+
+// The typed kite with couplings of single sites and bonds from a file: sites
+// 0 and 2 get their own mu (and site 2 its own U), bonds 0-1 and 1-2 a
+// negative hopping (two on the triangle, so a gauge removes the sign), and
+// bond 2-3 its own V. Exact (T = 0.5, 81 states): Etot = -4.551170,
+// N = 3.946796, site densities 1.198296, 0.947370, 0.714875, 1.086256. With
+// the file ignored Etot = -4.532 and N = 4.075; with the site numbers off by
+// one the densities are 0.956, 1.113, 1.032, 0.718.
+TEST(Graph, DisorderFileAgreesWithExactDiagonalization) {
+    std::filesystem::path const dir = work_dir();
+    std::filesystem::path const library = write_library(dir);
+    std::filesystem::path const file = dir / "disorder.txt";
+    std::ofstream(file) << "# site mu\nsite 0 1.5\n# site mu U_on\nsite 2 0.2 3\n"
+                           "# bond i j t_hop V_nn\nbond 0 1 -0.6 0.25\n# bond t_hop\nbond 2 1 -0.35\n"
+                           "# bond V_nn\nbond 2 3 0.05\n";
+    alps::params parameters = typed_kite_parameters(library, {"--disorder_file=" + file.string()});
+    ASSERT_FALSE(parameters.has_missing());
+
+    worm sim(parameters);
+    sim.initialize();
+    sim.run(alps::stop_callback(size_t(parameters["runtimelimit"])));
+    ASSERT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
+    sim.test_conf();
+    const auto results = alps::collect_results(sim);
+    const struct { const char* name; double exact; } expected[] = {
+        {"Kinetic_Energy",      -3.167484},
+        {"Potential_Energy",    -1.383685},
+        {"Total_Energy",        -4.551170},
+        {"Number_of_particles",  3.946796},
+    };
+    for (const auto& e : expected) {
+        const double mean = results[e.name].mean<double>();
+        const double error = results[e.name].error<double>();
+        EXPECT_LE(std::abs(mean - e.exact), 4 * error)
+            << e.name << " = " << mean << " +/- " << error << ", exact " << e.exact;
+    }
+    const double density[] = {1.198296, 0.947370, 0.714875, 1.086256};
+    const auto mean = results["Density_Distribution"].mean<std::vector<double>>();
+    const auto error = results["Density_Distribution"].error<std::vector<double>>();
+    ASSERT_EQ(mean.size(), 4u);
+    for (size_t s = 0; s < 4; ++s)
+        EXPECT_LE(std::abs(mean[s] - density[s]), 4 * error[s])
+            << "Density_Distribution[" << s << "] = " << mean[s] << " +/- " << error[s] << ", exact " << density[s];
+
+    // A run restored from the checkpoint keeps the couplings it started
+    // with, even though the file has changed since.
+    std::string const clone = (dir / "disorder.clone.h5").string();
+    sim.save(clone);
+    std::ofstream(file) << "# site mu\nsite 0 -3\n";
+    args r({"pimc_worm_graph_test", clone});
+    alps::params restored(r.argc(), r.argv(), "/parameters");
+    ASSERT_TRUE(restored.is_restored());
+    worm::define_parameters(restored);
+    worm resumed(restored);
+    EXPECT_EQ(printed_parameters(resumed), printed_parameters(sim));
+    EXPECT_EQ(restored["disorder"].as<std::string>(), parameters["disorder"].as<std::string>());
+    std::filesystem::remove_all(dir);
+}
+
+// A file that leaves one negative hopping on the triangle is refused (the
+// file is applied before the gauge), and so is a bond between sites that are
+// not neighbors.
+TEST(Graph, ImpossibleDisorderFileIsRefused) {
+    std::filesystem::path const dir = work_dir();
+    std::filesystem::path const library = write_library(dir);
+    auto refused = [&](std::string const& text, std::string const& message) {
+        std::filesystem::path const file = dir / "disorder.txt";
+        std::ofstream(file) << text;
+        try {
+            alps::params p = typed_kite_parameters(library, {"--disorder_file=" + file.string()});
+            worm sim(p);
+            ADD_FAILURE() << text << " was accepted";
+        }
+        catch (std::runtime_error const& e) {
+            EXPECT_NE(std::string(e.what()).find(message), std::string::npos) << e.what();
+        }
+    };
+    refused("# bond t_hop\nbond 0 1 -0.6\n", "negative product around a closed loop");
+    refused("# bond t_hop\nbond 0 3 1\n", "sites 0 and 3 are not neighbors");
+    refused("# site Jpm\nsite 0 1\n", "Jpm is not a site coupling of this model (U_on, mu)");
+    std::filesystem::remove_all(dir);
+}
+
+// The parser refuses what it cannot read unambiguously.
+TEST(DisorderFile, MalformedFilesAreRefused) {
+    std::vector<std::string> const site{"U_on", "mu"}, bond{"V_nn", "t_hop"};
+    auto refused = [&](std::string const& text, std::string const& message) {
+        try {
+            pimc_worm_disorder::parse(text, "f", 4, site, bond);
+            ADD_FAILURE() << text << " was accepted";
+        }
+        catch (std::runtime_error const& e) {
+            EXPECT_NE(std::string(e.what()).find(message), std::string::npos) << e.what();
+        }
+    };
+    refused("site 0 1\n", "f, line 1: a site line before a header");
+    refused("# bond t\nbond 0 1 1\n", "t is not a bond coupling of this model (V_nn, t_hop)");
+    refused("# site mu\nsite 0 1 2\n", "f, line 2: 3 entries, but the header asks for 1 site and 1 coupling");
+    refused("# site mu\nsite 4 1\n", "site 4 does not exist; the sites are 0 to 3");
+    refused("# site mu\nsite 0 1\nsite 0 2\n", "this site's mu is given twice");
+    refused("# bond t_hop\nbond 0 1 1\nbond 1 0 2\n", "this bond's t_hop is given twice");
+    refused("# site mu\nsite 0 1/2\n", "1/2 is not a number");
+    refused("# site mu mu\n", "mu is named twice");
+    refused("site0 1\n", "a line starts with site, bond or #");
+    refused("# site mu\nsite 0 nan\n", "nan is not a number");
+    refused("# only a comment\n# site mu\n", "f has no site or bond line");
+    refused("", "f has no site or bond line");
+
+    // Comments, an untouched coupling of a site given twice, and a bond in
+    // either order are read.
+    auto const c = pimc_worm_disorder::parse("# comment\n\n# site mu\nsite 1 0.5\n# site U_on\nsite 1 3\n"
+                                             "# bond i j t_hop\nbond 3 2 0.7\n", "f", 4, site, bond);
+    EXPECT_EQ(0.5, c.sites.at(1).at(1));
+    EXPECT_EQ(3., c.sites.at(1).at(0));
+    EXPECT_EQ(0.7, c.bonds.at({2, 3}).at(1));
 }

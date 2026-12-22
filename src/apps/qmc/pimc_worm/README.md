@@ -114,6 +114,37 @@ on the triangular lattice, on a triangle of a graph, or across a periodic
 direction of odd length) there is a genuine sign problem, and the run is
 refused.
 
+**Disorder from a file.** `disorder_file` names a text file that sets the
+couplings of single sites and bonds; everything it does not give keeps the
+value of the parameters:
+
+```
+# site mu            a header: the couplings of the site lines below
+site 0  0.71         site 0 gets mu = 0.71
+site 5 -0.20
+# bond i j t_hop V_nn
+bond 0 1  0.9 0.1    the bond between sites 0 and 1
+```
+
+A `#` line whose first word is `site` or `bond` is a header naming, by
+`pimc_worm`'s names (`U_on`, `mu`, `t_hop`, `V_nn`; `h`, `Jzz`, `Jpm`),
+the couplings of the lines of that kind that follow (for `MODEL = "spin"`,
+`Jpm = -Jxy`); other `#` lines are comments. Sites are counted from 0 in the order of `Density_Distribution`:
+`pimc_worm_alps` uses ALPS's numbering (vertex 1 of a `GRAPH` is site 0), the
+other programs theirs (x running fastest; in `honeycomb` the two sites of a
+cell come first, then the next cell). A bond line sets the bond in
+both directions; a bond between sites that are not neighbors, a coupling of
+a site or bond given twice, an unknown coupling, a number that does not parse
+(or is not finite), a line before its header and a file without site or bond
+lines are refused, and so is a bond on a lattice so small that
+two sites are joined twice. Negative hoppings from the file go through the
+gauge above. The file is read once, when the run starts, and its text is
+kept as the parameter `disorder`, in the checkpoint and in the output: a
+restored run keeps its couplings when the file changes. With a file,
+`Density_Matrix`, `DensDens_CorrFun` and the Green functions, which assume
+translation symmetry, are not measured; energies, densities,
+`Density_Distribution` (on any lattice) and the winding numbers are.
+
 | CMake option | Default | Effect |
 |---|---|---|
 | `PIMC_WORM_LATTICES` | all | Lattices to build: `chain`, `square`, `cubic`, `ladder`, `triangular`, `honeycomb`, `alps` |

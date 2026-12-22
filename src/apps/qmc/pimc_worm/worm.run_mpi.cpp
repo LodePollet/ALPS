@@ -47,6 +47,12 @@ int main(int argc, char** argv) {
             pimc_worm_input::supply_alps_names<LATTICE>(parameters);
         }
         alps::mcmpiadapter<worm>::define_parameters(parameters);
+        // Every rank simulates the disorder_file that rank 0 read.
+        if (!parameters.is_restored()) {
+            std::string disorder = parameters["disorder"].as<std::string>();
+            alps::mpi::broadcast(comm, disorder, 0);
+            parameters["disorder"] = disorder;
+        }
 
         // Check help on all ranks, exit cleanly
         if (parameters.help_requested(std::cout)) {

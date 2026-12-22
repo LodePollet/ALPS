@@ -151,9 +151,9 @@ same final configuration and measurements). `t_hop1`, `U_on0`, ... (ALPS: `t1`,
 (it must be given when typed values leave a type without one), a nonzero
 typed value for a type the lattice does not have is refused, and a
 negative off-diagonal coupling is gauged away where it can be (below). The translation-invariant estimators
-are always measured: ALPS's site and bond types are those of the unit cell,
-so typed couplings keep the translation symmetry. Disorder (step 5) will
-need the run-time gate below.
+are measured with typed couplings: ALPS's site and bond types are those of
+the unit cell, so typed couplings keep the translation symmetry. A disorder
+file (step 5) switches them off at run time (below).
 
 Before, `UNISYS` decided three separate things at compile time:
 
@@ -165,7 +165,7 @@ Before, `UNISYS` decided three separate things at compile time:
    Measured today the difference is at most about 5 % (section 3.1).
 3. **Which measurements exist:** the translation-invariant ones only with `UNISYS`.
 
-Proposal (the first, third and fifth items are implemented):
+Proposal (all five items are implemented):
 
 - **Couplings indexed by ALPS site and bond types.** The model stays hard-coded,
   but each coupling has a value per type: `t_hop`, `V_nn`, `Jxy`, `Jzz` per bond
@@ -182,11 +182,12 @@ Proposal (the first, third and fifth items are implemented):
   per-site/per-bond file (HDF5 or text) named by a parameter, replacing the
   hard-coded `user_set_params()` block. Rather than full tables per site
   (`Nsites * (nmax+1)`), store coefficients per site and bond and keep the
-  occupation factors in shared tables (section 3.1).
+  occupation factors in shared tables (section 3.1). Implemented as the text
+  file `disorder_file` (section 7), which overrides `site_c` and `bond_c`.
 - **Measurements gated at run time:** estimators indexed by translation
   (`relNumbering`, `G(k, omega_n)`) are switched off when the lattice is
   inhomogeneous or site/bond values come from a file; energies and densities
-  stay on, and winding and stiffness stay on whenever the lattice has periodic
+  (now `Density_Distribution` on every lattice) stay on, and winding and stiffness stay on whenever the lattice has periodic
   directions (section 2.3).
 - **Sign check:** the weights are used as probabilities. `XXZ` returns
   `0.5 * Jpm * ...` and Bose-Hubbard `t * ...` unchanged, so a negative
@@ -313,7 +314,9 @@ it must provide before the switch:
   Done for `pimc_worm_alps` (`t#`, `t'`, `V#`, `V'`, `U#`, `mu#`), tested on a
   typed graph against ED, and for ALPS's `spin` model as XXZ (`J#`, `Jz#`,
   `Jxy#`, `J'`, `h#`, `local_S`), antiferromagnetic `Jxy` through the gauge.
-- Inhomogeneous and disordered couplings (section 3).
+- Inhomogeneous and disordered couplings (section 3). Done through
+  `disorder_file`; `worms`'s route, coupling expressions in the site
+  coordinates `x`, `y`, `z` with ALPS `DISORDER`, is not supported.
 - The measurements `worms` reports (energies, densities, correlations,
   winding and stiffness), with names mapped in the docs. `worms` has no
   Green's function to match: it refuses `MEASURE[Green Function]` since
@@ -331,7 +334,7 @@ it must provide before the switch:
 2. `ZC` dispatch, one executable.
 3. Correlation functions on ALPS distance classes; update `compare.py`.
 4. Type-indexed coupling tables; remove `UNISYS`. Done.
-5. Disorder input from a file.
+5. Disorder input from a file. Done (`disorder.hpp`, README).
 
 ## 7. Open questions
 
@@ -347,7 +350,12 @@ it must provide before the switch:
   `alps/parameter_input.hpp` (`read_params_file`: HDF5 `/parameters` or
   parameter text). Should `alps_input.hpp` use it instead of detecting
   pyalps input files itself?
-- Format of the disorder file?
+- Format of the disorder file: text, with `# site ...` and `# bond i j ...`
+  headers naming the columns by `pimc_worm`'s coupling names, then
+  `site s values` and `bond i j values` lines; what the file does not give
+  keeps the parameters' value. The text is copied into the parameter
+  `disorder` at the start, so checkpoints and output carry the realization.
+  Checked against ED on the typed kite, per site.
 - `ZC` dispatch (A) or a single compile option (B)?
 - Is the single-reference-site `DensDens_CorrFun` intentional for cost, or
   should it average over pairs?

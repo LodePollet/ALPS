@@ -91,6 +91,9 @@ public:
   site_coupling const& site_couplings(const int type) const { return site_c.at(type); }
   bond_coupling const& bond_couplings(const int type) const { return bond_c.at(type); }
   std::string offdiag_name() const { return bond_names().back(); }
+  // The native names of the couplings (see site_names, bond_names below).
+  std::vector<std::string> site_coupling_names() const { return site_names(); }
+  std::vector<std::string> bond_coupling_names() const { return bond_names(); }
 
   void print_params(std::ostream& os) const {
     os << "# model : name                                      : " << model_name << "\n";
