@@ -248,18 +248,77 @@ model named by `MODEL` starts from ALPS's defaults (`U = mu = 0`; `J = h =
 one worm cycle, not a sweep over the lattice, and a run also ends after
 `runtimelimit` seconds (default 60).
 
-Besides its own observables, `pimc_worm` measures three under the names of
-ALPS's older `worm`: `Energy` (= `Total_Energy`), `Density`
-(= `Number_of_particles` / number of sites) and `Stiffness`
-= Σ_d ⟨W_d²⟩ / (d β), with `W_d` the winding numbers and `d` the number of
-periodic directions. `Stiffness` is the superfluid stiffness in two
-dimensions; multiply it by L^(2-d) otherwise. It equals `worm`'s on fully periodic
-lattices; with open directions `worm` divides by the lattice dimension
-instead. `pimc_worm_honeycomb` takes the winding numbers along worm's
-primitive vectors, which differ from ALPS's, so its `Stiffness` differs from
-`worm`'s and from `pimc_worm_alps`'s on `honeycomb lattice`. A checkpoint written before these
-observables were added still resumes; they then hold only the measurements
-made after the resume.
+### The observables of ALPS's older `worm`
+
+`pimc_worm` measures three observables under the names of ALPS's older
+`worm`: `Energy` (= `Total_Energy`), `Density` (= `Number_of_particles` /
+number of sites) and `Stiffness` = Σ_d ⟨W_d²⟩ / (d β). Here `W_d` is the
+integer winding number in direction `d` and `d` the number of periodic
+directions. `Stiffness` is the superfluid stiffness in two dimensions; multiply
+it by L^(2-d) otherwise. The table gives the rest of `worm`'s observables in
+terms of `pimc_worm`'s, with N the number of sites and S = `local_S`. An
+average `⟨...⟩` is that of the observable.
+
+| `worm` | `pimc_worm` |
+|---|---|
+| `Energy` | `Energy`, `Total_Energy` (`Kinetic_Energy` + `Potential_Energy`) |
+| `Energy Density` | `Total_Energy` / N |
+| `Density` | `Density` |
+| `Density^2` | `Number_of_particles_squared` / N |
+| `Compressibility` (from `worm_evaluate`) | β (⟨`Number_of_particles_squared`⟩ − ⟨`Number_of_particles`⟩²) / N |
+| `Stiffness` | `Stiffness` |
+| `Winding number^2` | `Winding_number_squared`: ⟨W_d²⟩ for each direction |
+| `Local Density` | `Density_Distribution`, measured without `MEASURE[Local Density]` |
+| `Density Correlations` | `DensDens_CorrFun`, measured without `MEASURE[Correlations]`; see below for the order |
+| `Magnetization` (spin) | ⟨`Number_of_particles`⟩ − N S |
+| `Magnetization Density` (spin) | ⟨`Density`⟩ − S |
+| `Magnetization^2` (spin) | ⟨`Number_of_particles_squared`⟩ − 2 N S ⟨`Number_of_particles`⟩ + (N S)² |
+| `Susceptibility` (spin) | β `Magnetization^2` / N; like `worm`'s, without subtracting `Magnetization`² |
+| `Local Magnetization` (spin) | `Density_Distribution` |
+| `Spin Correlations` (spin) | `DensDens_CorrFun` |
+
+For `MODEL = "spin"`, `Number_of_particles` and `Density` count the bosons
+n = Sz + S, but `Density_Distribution` and `DensDens_CorrFun` hold Sz itself:
+they are `Local Magnetization` and `Spin Correlations` without a shift.
+
+`worm` averages its correlations over ALPS's distance classes, the first
+coordinate running slowest; `DensDens_CorrFun` averages over the same pairs on
+a lattice with one site per cell, with x running fastest. On the L x L
+`square lattice`, `worm`'s entry `x L + y` is `DensDens_CorrFun`'s entry
+`x + L y`. On lattices with several sites per cell, see the correlation
+functions above. With an open direction `pimc_worm` does not measure
+`DensDens_CorrFun`, while `worm` does, over ALPS's classes of pairs. With an
+open direction, `worm` also divides its `Stiffness` by the lattice dimension
+instead of the number of periodic directions. `pimc_worm_honeycomb` takes the
+winding numbers along its own primitive vectors, which differ from ALPS's, so
+its `Stiffness` differs from `worm`'s and from `pimc_worm_alps`'s on
+`honeycomb lattice`.
+
+`pimc_worm` does not measure `worm`'s
+`Sign` (it refuses models with a sign problem), `|Magnetization|`,
+`Magnetization^4` and their densities, the staggered magnetization, the
+checkerboard charge order, the structure factors, `Site Type Density`,
+`Integrated Local Density Correlations`, `Local Density * Global Density`,
+`Bond Type Stiffness`, `CBS Order`, `Chain density` (`CHAIN_KAPPA`), the
+winding-number histogram of `USE_1D_STIFFNESS`, the update statistics
+(`Statistics`, `Time interval`, ...) and the custom measurements
+`MEASURE_AVERAGE[...]`, `MEASURE_LOCAL[...]`, `MEASURE_CORRELATIONS[...]` and
+`MEASURE_STRUCTURE_FACTOR[...]`. A run asking for one of these stops with an
+error; it accepts `MEASURE[Correlations]`, `MEASURE[Local Density]` and
+`MEASURE[Local Magnetization]`, which it measures anyway, and any
+`MEASURE[...] = false`. `Density_Matrix` and the Green functions have no counterpart
+in `worm`, which refuses `MEASURE[Green Function]`.
+
+These relations were checked by running `worm` and `pimc_worm_alps` on the
+same input. The inputs were the 4 x 4 `square lattice` with the boson
+Hubbard model (t = 1, U = 4, μ = 1.5, `Nmax` = 3, T = 0.5) and with the
+spin-1/2 XXZ model (`Jxy` = −1, `Jz` = 0.5, h = 0.3, T = 0.5). All entries
+agree within 2σ, apart from one component of `worm`'s `Winding number^2` at
+2.9σ, whose x and y components differ more than their error bars allow. The
+compressibility, compared without error bars, agrees to 3%.
+
+A checkpoint written before `Energy`, `Density` and `Stiffness` were added
+still resumes; they then hold only the measurements made after the resume.
 
 [tutorials/mc-10-pimc-worm](../../../../tutorials/mc-10-pimc-worm) computes
 the stiffness of the Bose-Hubbard model both ways.

@@ -374,6 +374,23 @@ void supply_alps_names(alps::params& p) {
     using detail::has;
     using detail::text;
 
+    // worm's MEASURE[...] switches. pimc_worm always measures the local
+    // densities and the correlations (the latter where the lattice allows), so
+    // these may be given; every other measurement is refused, not ignored.
+    {
+        const std::regex measure("MEASURE(_[A-Z_]+)?\\[(.*)\\]");
+        std::smatch m;
+        for (const auto& kv : p.supplied_text()) {
+            if (!std::regex_match(kv.first, m, measure)) continue;
+            const bool off = m[1].length() == 0 && (kv.second == "false" || kv.second == "0");
+            const bool measured = m[1].length() == 0
+                && (m[2] == "Correlations" || m[2] == "Local Density" || m[2] == "Local Magnetization");
+            if (!off && !measured)
+                throw std::runtime_error(kv.first + " is not measured by pimc_worm; see the README for the "
+                                         "observables of worm it has");
+        }
+    }
+
 #ifdef PIMC_WORM_ALPS_LATTICE
     const bool typed_bonds = true;
 #else

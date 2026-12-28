@@ -326,10 +326,13 @@ it must provide before the switch:
   `disorder_file`; `worms`'s route, coupling expressions in the site
   coordinates `x`, `y`, `z` with ALPS `DISORDER`, is not supported.
 - The measurements `worms` reports (energies, densities, correlations,
-  winding and stiffness), with names mapped in the docs. `worms` has no
-  Green's function to match: it refuses `MEASURE[Green Function]` since
-  #366, having no working estimator; `pimc_worm`'s density matrix goes
-  beyond it.
+  winding and stiffness), with names mapped in the docs. Done: the README
+  maps each `worms` observable to `pimc_worm`'s, with the index order of the
+  correlations and the Sz convention of the spin model. It lists what
+  `pimc_worm` does not measure. The mapping was checked by running both codes
+  on a 4 x 4 boson Hubbard and a spin-1/2 XXZ model. `worms` has no Green's
+  function to match: it refuses `MEASURE[Green Function]` since #366, having
+  no working estimator; `pimc_worm`'s density matrix goes beyond it.
 - ED benchmarks at a temperature that matches the reference: the honeycomb
   2x2 reference is a ground-state value and needs `beta >= 60` (at
   `beta = 20` both codes sit 3-5 sigma off in the same direction, N = 7.016).

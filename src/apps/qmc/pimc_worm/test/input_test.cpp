@@ -206,6 +206,14 @@ TEST(AlpsNames, EqualBondTypeCouplingsAreOneCoupling) {
     EXPECT_EQ("1", p.supplied_text().at("t_hop"));
 }
 
+// pimc_worm measures these anyway, and a switch that is off asks for nothing.
+TEST(AlpsNames, AcceptsTheMeasurementsItMakes) {
+    args a({"pimc_worm_square", "--MEASURE[Correlations]=true", "--MEASURE[Local Density]=true",
+            "--MEASURE[Structure Factor]=false"});
+    alps::params p(a.argc(), a.argv());
+    EXPECT_NO_THROW(pimc_worm_input::supply_alps_names<square>(p));
+}
+
 TEST(AlpsNames, RefusesWhatItCannotRepresent) {
     auto refuses = [](std::vector<std::string> v) {
         args a(std::move(v));
@@ -221,6 +229,9 @@ TEST(AlpsNames, RefusesWhatItCannotRepresent) {
     refuses({"pimc_worm_square", "--GRAPH=triangle"});                  // a graph
     refuses({"pimc_worm_square", "--MODEL=fermion Hubbard"});           // another model
     refuses({"pimc_worm_square", "--L=4", "--Lx=4"});
+
+    refuses({"pimc_worm_square", "--MEASURE[Structure Factor]=true"});  // not measured
+    refuses({"pimc_worm_square", "--MEASURE_AVERAGE[nn]=n*n"});
 
     args h({"pimc_worm_honeycomb", "--L=4", "--W=3"});                 // differs from ALPS's torus
     alps::params p(h.argc(), h.argv());
