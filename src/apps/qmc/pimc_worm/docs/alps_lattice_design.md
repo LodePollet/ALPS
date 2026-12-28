@@ -336,6 +336,25 @@ it must provide before the switch:
 - ED benchmarks at a temperature that matches the reference: the honeycomb
   2x2 reference is a ground-state value and needs `beta >= 60` (at
   `beta = 20` both codes sit 3-5 sigma off in the same direction, N = 7.016).
+  Done: an independent finite-temperature ED of the grand-canonical
+  reference (t = 1, U = 5, mu = 0, nmax = 4) gives the ground state
+  E = -12.44487 with N = 7. At beta = 20, E = -12.44107 and N = 7.0172,
+  because the N = 8 sector lies only 0.20 above. At beta = 60 the values are
+  those of the ground state to 1e-5. So the codes were right and the
+  temperature of the test was wrong. `pimc_worm` agrees at beta = 60 with the
+  ground state (four runs, native and ALPS names: E = -12.463(36), N = 7)
+  and at beta = 20 with the thermal values (E = -12.481(40),
+  N = 7.0166(11)). The test input `BoseHubbard_GrandCanonical/honeycomb.ini`
+  now runs at beta = 60. The autocorrelation times are longer at beta = 60,
+  so it runs twice the sweeps, about 5 minutes. At beta = 20, `compare.py`
+  failed five checks there (`Ekin` at 3 sigma). At beta = 60 the energies
+  pass, and `DensDens_CorrFun` and `Density_Matrix` have chi^2/n between 0.3
+  and 1.7 in each of four runs. A single entry of the eight can still fall
+  just beyond 2 sigma in one run. On `honeycomb
+  lattice`, `worms` needs `t1` and `t2` as well as `t`; with `t` alone it
+  simulates four isolated dimers (N = 4, E = -4). Its runs with every hopping
+  given agree within 2.2 sigma, but they reached only a few percent of their
+  sweeps in 15 minutes, so they carry little weight.
 
 ## 6. Suggested order
 
