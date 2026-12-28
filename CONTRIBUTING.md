@@ -73,7 +73,7 @@ Build and install the C++ SDK with CMake, then build the Python package against 
 - CMake ≥ 3.27, Ninja for the bundled presets, and C++17/C11 compilers such as GCC or Clang.
 - Boost ≥ 1.76 headers and CMake package (no compiled Boost libraries), HDF5 ≥ 1.10.5 (C library), and LP64 BLAS/LAPACK. Use serial HDF5 for the default MPI-disabled build; see [numerical libraries](#numerical-libraries).
 - For Python development: GIL-enabled CPython ≥ 3.10 in a writable Python environment. Pip installs NumPy, SciPy and Matplotlib with pyalps. Free-threaded Python is unsupported.
-- Eigen ≥ 3.3 for the applications, which need it for MaxEnt. Library-only builds (`ALPS_BUILD_APPLICATIONS=OFF`) can do without it; they then leave out the components copied from ALPSCore that need it, such as [ALEA v2](src/alps/aleav2/README.md).
+- Eigen ≥ 3.3, for the linear algebra of the library and the applications.
 - Optional: MPI for `ALPS_ENABLE_MPI=ON`; an OpenMP runtime for `ALPS_ENABLE_OPENMP=ON`; a Fortran compiler for the Fortran examples.
 
 Use existing dependencies or your preferred package manager. Keep the compiler, architecture and native dependency stack consistent between the SDK, bindings and downstream extensions.
@@ -255,7 +255,7 @@ For substantial changes — new simulation applications, new libraries, signific
 - `python/pyalps/`: Python sources, bindings, packaging and extension example.
 - `tutorials/`: tutorials and [standalone library examples](tutorials/examples/README.md).
 - `tests/`: cross-module integration, Python, SDK, CLI, build-helper and packaging tests.
-- `third_party/`: [Numeric Bindings headers](third_party/boost_numeric_bindings/README.md) and [XDR serialization](third_party/xdr/README.md). [ALEA v2](src/alps/aleav2/README.md), [GF](src/alps/gf/README.md), the [accumulators](src/alps/accumulators/README.md) and the [parameters](src/alps/params/README.md) with iniparser, copied from ALPSCore, live in `src/alps/aleav2/`, `src/alps/gf/`, `src/alps/accumulators/` and `src/alps/params/` with their licenses. ALPSCore's numeric headers are recorded in the [numerics](src/alps/numerics/README.md) README. ALPSCore's MPI wrapper and test helpers are recorded in the [utilities](src/alps/utilities/README.md) and [test support](tests/support/README.md) READMEs.
+- `third_party/`: [XDR serialization](third_party/xdr/README.md). [ALEA v2](src/alps/aleav2/README.md), [GF](src/alps/gf/README.md), the [accumulators](src/alps/accumulators/README.md) and the [parameters](src/alps/params/README.md) with iniparser, copied from ALPSCore, live in `src/alps/aleav2/`, `src/alps/gf/`, `src/alps/accumulators/` and `src/alps/params/` with their licenses. ALPSCore's numeric headers are recorded in the [numerics](src/alps/numerics/README.md) README. ALPSCore's MPI wrapper and test helpers are recorded in the [utilities](src/alps/utilities/README.md) and [test support](tests/support/README.md) READMEs.
 - `cmake/` and `.github/`: shared build configuration, generated-header templates, version file, CI and release helpers.
 
 Add exported headers to the owning target's CMake `HEADERS` file set. Public `<alps/...>` and `<ietl/...>` include names are independent of the physical source directory. Keep subsystem tests beside their owner and cross-module tests under `tests/`.
@@ -318,14 +318,12 @@ target_link_libraries(my_simulation PRIVATE ALPS::alps)
 
 The imported target carries headers, C++17 requirements, compile definitions and transitive dependencies. Use a compiler and configuration compatible with the SDK's ABI. `ALPS::headers` exposes the compile interface without linking; `ALPS::fortran` supplies the C++ Fortran bridge and its GNU Fortran compatibility flag. Programs using only utilities can request `find_package(ALPS CONFIG REQUIRED COMPONENTS utilities)` and link `ALPS::utilities`. Archive-only programs can similarly request the `hdf5` component and link `ALPS::hdf5`, which also owns archive signal cleanup. Typed parameter programs can request the `params` component and link `ALPS::params`, which reads INI files and HDF5 groups. XML parsing/output and command-line parsing are available through the `xml` and `cli` components and targets `ALPS::xml` and `ALPS::cli`. Reading ALPS parameter and XML files (`make_parameters_from_file`, `make_parameters_from_xml`) and converting to the older `Parameters` still require `ALPS::alps`. Package discovery still checks the SDK's complete dependency set; component-specific configuration is future work.
 
-Use `ALPS::containers` for array storage and `ALPS::numerics` for matrix/vector algorithms and array mathematics, including the existing `<alps/multi_array.hpp>` umbrella. Numerical archive consumers link `ALPS::numeric_io` and explicitly include `<alps/hdf5/matrix.hpp>` or `<alps/hdf5/numeric_vector.hpp>`. For example:
+Use `ALPS::containers` for array storage and `ALPS::numerics` for numerical algorithms, the BLAS/LAPACK wrappers of `<alps/numeric/lapack.hpp>` and array mathematics, including the existing `<alps/multi_array.hpp>` umbrella. Matrices and vectors are Eigen types. To store them in HDF5 archives, link `ALPS::numeric_io` and include `<alps/hdf5/eigen.hpp>`. For example:
 
 ```cmake
 find_package(ALPS CONFIG REQUIRED COMPONENTS numeric_io)
 target_link_libraries(my_simulation PRIVATE ALPS::numeric_io)
 ```
-
-`<alps/numeric/matrix.hpp>` no longer includes its HDF5 adapter automatically. See the [migration notes](CHANGELOG.md#migration) for this include requirement and the `<alps/xml/matrix.hpp>` adapter retaining matrix XML output.
 
 An SDK built with applications also exports executable targets such as `ALPS::spinmc` and the solver libraries `ALPS::maxent`, `ALPS::cthyb` and `ALPS::ctint`. Require them with `find_package(ALPS CONFIG REQUIRED COMPONENTS applications solvers)`. The solver API is in `<alps/solvers.hpp>`. Python extensions that share ALPS objects with pyalps use its separate [downstream CMake package](python/pyalps/README.md#downstream-native-extensions).
 
