@@ -370,15 +370,40 @@ it must provide before the switch:
     had `canonical = 8` and always ran grand-canonical, now says so
     (`canonical = -1`). Its ground state at h = 0 has N = 8, so the reference
     holds; as grand-canonical it needs beta = 40, like the six above.
-  - Some XXZ inputs measure `DensDens_CorrFun` only a few times
-    (`Nmeasure2 = 1000000` with 5e6 sweeps on honeycomb), or never (1e9 on
-    the ladder).
-  - `Density_Matrix` is 2-5 sigma off in a few entries: about 1% low in the
-    same-site entry on the grand-canonical square and triangular lattices,
-    where it is not the density, and about 1% high on XXZ honeycomb,
-    triangular and the spin-1 chain.
-  - The energies of the grand-canonical square (beta = 40) are 2.9 sigma off
-    in one run.
+  - The XXZ honeycomb measured the correlations only five times
+    (`Nmeasure2 = 1000000` with 5e6 sweeps), so their error bars meant
+    nothing. It now measures them every 200 sweeps. The ladder measures none,
+    because its rungs are open, whatever its `Nmeasure2`.
+  - The same-site entry of `Density_Matrix` was low wherever sites reach
+    `nmax`. It is `<n>`, the reference's value. The estimator averages two
+    orientations of the worm: `b+ b`, and `b b+` weighted by `n/(n+1)`. Each
+    counted half. At `n = nmax` only `b+ b` exists, so half of that
+    contribution was lost, and the entry came out as
+    `<n> - (nmax/2) P(n = nmax)`. An ED of `P(n = nmax)` predicts 1.43161 on
+    the grand-canonical square and 1.32461 on triangular. `pimc_worm` gave
+    1.43111(171) and 1.32572(183) there, against `<n>` = 1.44437 and 1.33333.
+    Now the orientation that exists alone at either end counts in full. The
+    same runs then give 1.44456(183) and 1.33539(187).
+    The spin model has its own branch, which counts every same-site worm as
+    1/2. That gives `<S+S- + S-S+>`, with no such edge problem. With the
+    off-site entries it makes the spin `Density_Matrix` the transverse spin
+    correlation `2 <Sx_i Sx_j + Sy_i Sy_j>` throughout, the convention kept
+    and documented in the README. The boson reading `<S+_i S-_j>` would
+    differ on the same site by `2 <Sz>`.
+    `test/open_chain_test.cpp` checks the bosons on a periodic chain where
+    `P(n = nmax)` = 0.40, where the old code gave 0.926 against 1.325.
+    The off-site entries were right. The XXZ entries that looked 1% high
+    were noise. With the error taken from the scatter between seeds, they
+    agree with ED within 1.7 sigma on the spin-1 chain (six seeds) and
+    within 1 sigma on honeycomb (five, `Nmeasure2 = 200`). On triangular
+    (four seeds) the off-site entries agree within 0.7 sigma, but the
+    same-site entry is 0.99920(26) against 1, 3.1 sigma. Four seeds estimate
+    their scatter poorly, so this is open.
+  - The potential energy of the grand-canonical square (beta = 40) is
+    13.78(16) against 14.297, 3.2 sigma low, while the kinetic energy and the
+    density agree. The input's fixed seed gives every run the same Markov
+    chain, so the two runs that show it are one result. Open: a bias, or an
+    error bar too small for this observable.
 
 ## 6. Suggested order
 

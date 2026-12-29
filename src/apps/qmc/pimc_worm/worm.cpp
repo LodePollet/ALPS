@@ -754,22 +754,22 @@ void worm::measure_density_matrix() {
   if (worm_head_it->link() != worm_tail_it->link()) {
     hist_densmat[dd] += gauge_sign[worm_head_it->link()] * gauge_sign[worm_tail_it->link()] / (C_worm);
   }
+  else if (ModelClassifierName == "XXZ") {
+    // Both orders count half: <S+ S- + S- S+> = 2 <Sx Sx + Sy Sy>, the
+    // transverse spin correlation of the off-site entries (see the README).
+    hist_densmat[dd] += 0.5 / (C_worm);
+  }
   else {
-    if (ModelClassifierName == "XXZ") {
-      hist_densmat[dd] += 0.5 / (C_worm);
-    }
-    else {
-      if (worm_at_stop == +1) {
-        int outer_dens = worm_tail_it->before();
-        int inner_dens = worm_tail_it->after();
-        hist_densmat[dd] += (outer_dens > inner_dens ? 0.5/C_worm : outer_dens/( inner_dens * 2 * C_worm  ) );
-      }
-      else {
-        int outer_dens = worm_tail_it->after();
-        int inner_dens = worm_tail_it->before();
-        hist_densmat[dd] += (outer_dens > inner_dens ? 0.5/C_worm : outer_dens/( inner_dens * 2*C_worm  ) );
-      }
-    }
+    // Head and tail on one site at one time are b+ b (inner = outer - 1,
+    // weight n) or b b+ (inner = outer + 1, weight n + 1, so it counts
+    // n / (n + 1)); both estimate <b+ b> = n. Each counts half where both
+    // exist. At the highest occupation only b+ b exists and at the lowest
+    // only b b+, so there the one that exists counts in full.
+    const int outer_dens = (worm_at_stop == +1 ? worm_tail_it->before() : worm_tail_it->after());
+    const int inner_dens = (worm_at_stop == +1 ? worm_tail_it->after() : worm_tail_it->before());
+    const bool both = range_check(outer_dens + 1) && range_check(outer_dens - 1);
+    const double share = (both ? 0.5 : 1.) / C_worm;
+    hist_densmat[dd] += (outer_dens > inner_dens ? share : share * outer_dens / inner_dens);
   }
 }
 

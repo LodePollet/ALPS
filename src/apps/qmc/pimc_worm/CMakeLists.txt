@@ -100,7 +100,8 @@ if(ALPS_BUILD_TESTING)
       PROCESSORS 4 TIMEOUT 300 LABELS "pimc_worm;mpi")
   endif()
 
-  # A short run on an open chain against exact diagonalization (about 20 s).
+  # Short runs on an open and a periodic chain against exact diagonalization
+  # (about 30 s).
   if(TARGET pimc_worm_chain_impl)
     add_executable(pimc_worm_open_chain_test test/open_chain_test.cpp)
     target_link_libraries(pimc_worm_open_chain_test PRIVATE pimc_worm_chain_impl)

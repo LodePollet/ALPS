@@ -157,10 +157,14 @@ displacement `r` of the second cell from the first, counted as the cells are,
 `x` running fastest. The class is entry `(b1 * n_basis + b2) * n_cells + r`:
 an `n_basis x n_basis` matrix of vectors over the `n_cells` cells, each entry
 the average over the `n_cells` pairs of the class of `<b+_i b_j>` and of
-`<n_i n_j>`. With one site per cell this is the vector over `r` of before. The
-same-site entries of `Density_Matrix` (`b1 = b2`, `r = 0`) are not the
-density. On a `GRAPH` and on lattices with an open direction (the open
-chain, `ladder`) neither is measured, and a start-up warning says so.
+`<n_i n_j>`. With one site per cell this is the vector over `r` of before.
+For bosons `Density_Matrix` is `<b+_i b_j>`, so its same-site entries
+(`b1 = b2`, `r = 0`) are the density `<n_i>`. For the spin model it is the
+transverse spin correlation `2 <Sx_i Sx_j + Sy_i Sy_j>` =
+`<S+_i S-_j + S-_i S+_j>`, the same-site entries included; it is not the
+boson reading `<S+_i S-_j>`, which differs on the same site by `2 <Sz_i>`.
+On a `GRAPH` and on lattices with an open direction (the open chain,
+`ladder`) neither is measured, and a start-up warning says so.
 `Density_Distribution`, the density of every site, is measured on every
 lattice. The Green functions need one site per cell, periodic boundaries
 in every direction and no disorder file; otherwise they are not measured.
