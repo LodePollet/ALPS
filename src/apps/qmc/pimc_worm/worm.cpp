@@ -210,6 +210,11 @@ worm::worm(parameters_type const & parameters, std::size_t seed_offset) : alps::
 #ifdef CAN_WINDOW
   if (canonical < 0)
     throw std::runtime_error("canonical value cannot be negative when CAN_WINDOW flag is set.");
+#else
+  // without the window the simulation is grand-canonical, whatever canonical says
+  if (canonical >= 0)
+    throw std::runtime_error("canonical = " + std::to_string(canonical) + " needs pimc_worm built with "
+                             "PIMC_WORM_CWINDOW=ON; this build is grand-canonical, so set canonical = -1");
 #endif
   if (Nsites * MyModel->get_nmax() < canonical)
     throw std::runtime_error("canonical value should not be larger than Nsites * nmax.");

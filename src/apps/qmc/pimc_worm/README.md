@@ -170,7 +170,7 @@ in every direction and no disorder file; otherwise they are not measured.
 | `PIMC_WORM_LATTICES` | all | Lattices to build: `chain`, `square`, `cubic`, `ladder`, `triangular`, `honeycomb`, `alps` |
 | `PIMC_WORM_ZCMAX` | `6` | `pimc_worm_alps`: largest number of neighbors of a site |
 | `PIMC_WORM_DSTRUC` | `LIST` | Diagram data structure: `AVL`, `LIST` or `LIST_STACK` |
-| `PIMC_WORM_CWINDOW` | `OFF` | Canonical window for the Green's function |
+| `PIMC_WORM_CWINDOW` | `OFF` | Canonical window for the Green's function: the particle number stays near `canonical`, which must then be given (≥ 0); without it a `canonical` ≥ 0 is refused. The tests in `test/BoseHubbard_Canonical` need it |
 | `PIMC_WORM_MATSUBARA` | `OFF` | `G(k, omega_n)` and binned `G(k=0, tau)` measurements; `Nfreq > 0` stops with an error on a 3D lattice |
 | `PIMC_WORM_DEBUG` | `OFF` | Check the configuration after every update |
 

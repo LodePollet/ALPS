@@ -354,7 +354,31 @@ it must provide before the switch:
   lattice`, `worms` needs `t1` and `t2` as well as `t`; with `t` alone it
   simulates four isolated dimers (N = 4, E = -4). Its runs with every hopping
   given agree within 2.2 sigma, but they reached only a few percent of their
-  sweeps in 15 minutes, so they carry little weight.
+  sweeps in 15 minutes, so they carry little weight. The same check on all
+  20 references: an ED of each reproduces its ground-state energy to 5e-5.
+  Grand-canonical chain, cubic, ladder, square and triangular, and XXZ
+  spin-1/2 honeycomb, were also too warm at beta = 20. There `pimc_worm` sat
+  on the thermal value, up to 7 sigma from the reference in N (cubic) and
+  3.4 sigma in E (XXZ honeycomb). These now run at beta = 40, where the
+  thermal shift is below 0.15 of the error bar, with `runtimelimit = 600`.
+  At beta = 40, N agrees with the ground state within 1.7 sigma in all six.
+  The canonical references are safe at beta = 20; the gap within one N is
+  large. Failures that remain have other causes and are open:
+  - The canonical tests need `PIMC_WORM_CWINDOW=ON`. Without it `canonical`
+    was ignored, and the run was grand-canonical at the input's `mu`. A build
+    without the window now refuses `canonical >= 0`. The XXZ ladder, which
+    had `canonical = 8` and always ran grand-canonical, now says so
+    (`canonical = -1`). Its ground state at h = 0 has N = 8, so the reference
+    holds; as grand-canonical it needs beta = 40, like the six above.
+  - Some XXZ inputs measure `DensDens_CorrFun` only a few times
+    (`Nmeasure2 = 1000000` with 5e6 sweeps on honeycomb), or never (1e9 on
+    the ladder).
+  - `Density_Matrix` is 2-5 sigma off in a few entries: about 1% low in the
+    same-site entry on the grand-canonical square and triangular lattices,
+    where it is not the density, and about 1% high on XXZ honeycomb,
+    triangular and the spin-1 chain.
+  - The energies of the grand-canonical square (beta = 40) are 2.9 sigma off
+    in one run.
 
 ## 6. Suggested order
 
