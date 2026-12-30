@@ -285,6 +285,13 @@ For `MODEL = "spin"`, `Number_of_particles` and `Density` count the bosons
 n = Sz + S, but `Density_Distribution` and `DensDens_CorrFun` hold Sz itself:
 they are `Local Magnetization` and `Spin Correlations` without a shift.
 
+`Kinetic_Energy` and `Potential_Energy` are averages over imaginary time, and
+`Total_Energy` and `Energy` are their sum. `Potential_Energy_slice` is the
+potential energy of the time slice at τ = 0, the estimator `Potential_Energy`
+used before; it estimates the same quantity and is kept as a cross-check.
+`Number_of_particles`, `Density_Distribution` and `DensDens_CorrFun` are also
+taken on the slice at τ = 0.
+
 `worm` averages its correlations over ALPS's distance classes, the first
 coordinate running slowest; `DensDens_CorrFun` averages over the same pairs on
 a lattice with one site per cell, with x running fastest. On the L x L
@@ -321,8 +328,9 @@ agree within 2σ, apart from one component of `worm`'s `Winding number^2` at
 2.9σ, whose x and y components differ more than their error bars allow. The
 compressibility, compared without error bars, agrees to 3%.
 
-A checkpoint written before `Energy`, `Density` and `Stiffness` were added
-still resumes; they then hold only the measurements made after the resume.
+A checkpoint written before `Energy`, `Density`, `Stiffness` and
+`Potential_Energy_slice` were added still resumes; they then hold only the
+measurements made after the resume.
 
 [tutorials/mc-10-pimc-worm](../../../../tutorials/mc-10-pimc-worm) computes
 the stiffness of the Bose-Hubbard model both ways.

@@ -224,6 +224,7 @@ worm::worm(parameters_type const & parameters, std::size_t seed_offset) : alps::
     << alps::accumulators::LogBinningAccumulator<double >("Total_Energy")
     << alps::accumulators::LogBinningAccumulator<double >("Kinetic_Energy")
     << alps::accumulators::LogBinningAccumulator<double >("Potential_Energy")
+    << alps::accumulators::LogBinningAccumulator<double >("Potential_Energy_slice")
     << alps::accumulators::LogBinningAccumulator<double >("Number_of_particles")
     << alps::accumulators::LogBinningAccumulator<double >("Number_of_particles_squared")
     << alps::accumulators::LogBinningAccumulator<vector<double> >("Density_Distribution")
@@ -437,11 +438,14 @@ void worm::measure() {
       wsq[i] = mWinding[i] * mWinding[i] / (MyLatt->get_Ls(i) * MyLatt->get_Ls(i) * 1.);
     }
     measurements["Kinetic_Energy"] << Ek;
-    measurements["Potential_Energy"] << Epot_measure;
-    measurements["Total_Energy"] << Epot_measure + Ek;
+    // Potential_Energy averages over imaginary time; Potential_Energy_slice is
+    // that of the slice at tau = 0, kept as a cross-check (design note 5b).
+    measurements["Potential_Energy"] << Epot_tot;
+    measurements["Potential_Energy_slice"] << Epot_measure;
+    measurements["Total_Energy"] << Epot_tot + Ek;
     measurements["Number_of_particles"] << number_of_particles * 1.;
     measurements["Number_of_particles_squared"] << number_of_particles * number_of_particles * 1.;
-    measurements["Energy"] << Epot_measure + Ek;
+    measurements["Energy"] << Epot_tot + Ek;
     measurements["Density"] << number_of_particles * 1. / Nsites;
     // a graph has no lattice directions, and a measurement of size 0
     // cannot be saved
@@ -488,6 +492,7 @@ void worm::force_reset_statistics() {
     reset(measurements["Total_Energy"]);
     reset(measurements["Kinetic_Energy"]);
     reset(measurements["Potential_Energy"]);
+    reset(measurements["Potential_Energy_slice"]);
     reset(measurements["Number_of_particles"]);
     reset(measurements["Number_of_particles_squared"]);
     reset(measurements["Density_Distribution"]);

@@ -399,11 +399,20 @@ it must provide before the switch:
     (four seeds) the off-site entries agree within 0.7 sigma, but the
     same-site entry is 0.99920(26) against 1, 3.1 sigma. Four seeds estimate
     their scatter poorly, so this is open.
-  - The potential energy of the grand-canonical square (beta = 40) is
-    13.78(16) against 14.297, 3.2 sigma low, while the kinetic energy and the
-    density agree. The input's fixed seed gives every run the same Markov
-    chain, so the two runs that show it are one result. Open: a bias, or an
-    error bar too small for this observable.
+  - The potential energy of the grand-canonical square (beta = 40) was
+    13.78(16) against 14.297, 3.2 sigma low, in the runs with the input's
+    seed. It is not a bias. Eight other seeds give 14.326(43), with their
+    scatter 0.7 of the reported error bar. The input's seed stays low for
+    its first million sweeps and then comes back: 13.86(20) over 0.6M
+    sweeps, 14.04(11) over 2.4M. `Potential_Energy` is the energy of the
+    single time slice at tau = 0, which a run of 1.2M sweeps cannot always
+    average well. The average over all of imaginary time, `Epot_tot`, which
+    `test_conf` checks against a full recount, gives 14.2961(111) on that
+    seed, and its scatter over five seeds (0.011) matches its error bar.
+    That is 15 times smaller than the slice's error bar, and it shows no
+    excursion. `Potential_Energy`, `Total_Energy` and `Energy` now use
+    `Epot_tot`. The slice is kept as `Potential_Energy_slice`: there are cases
+    where it is not the worse estimator.
 
 ## 6. Suggested order
 
