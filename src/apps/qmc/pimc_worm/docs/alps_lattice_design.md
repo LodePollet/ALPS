@@ -396,9 +396,11 @@ it must provide before the switch:
     were noise. With the error taken from the scatter between seeds, they
     agree with ED within 1.7 sigma on the spin-1 chain (six seeds) and
     within 1 sigma on honeycomb (five, `Nmeasure2 = 200`). On triangular
-    (four seeds) the off-site entries agree within 0.7 sigma, but the
-    same-site entry is 0.99920(26) against 1, 3.1 sigma. Four seeds estimate
-    their scatter poorly, so this is open.
+    the same-site entry of four seeds was 0.99920(26) against 1, 3.1 sigma.
+    Sixteen more give 1.00002(16), with every off-site class within
+    0.4 sigma, and all twenty give 0.99985(14), within 1.0 sigma. The error
+    bars of single runs match the scatter between seeds (0.00072 against
+    0.00063). So the first four were a fluctuation.
   - The potential energy of the grand-canonical square (beta = 40) was
     13.78(16) against 14.297, 3.2 sigma low, in the runs with the input's
     seed. It is not a bias. Eight other seeds give 14.326(43), with their
