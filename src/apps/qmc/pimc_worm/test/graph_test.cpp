@@ -36,7 +36,7 @@
 // Jpm = +Jxy gives Etot = -2.23, swapped bond types -1.97, spin 1/2 -0.51,
 // a flipped field N = 3.82.
 
-#include "../worm.hpp"
+#include "../worm.dispatch.hpp"
 #include "../alps_input.hpp"
 #include "../disorder.hpp"
 #include <fstream>
@@ -127,11 +127,20 @@ alps::params typed_kite_parameters(std::filesystem::path const& library, std::ve
     args a(v);
     alps::params p(a.argc(), a.argv());
     pimc_worm_input::supply_alps_names<alps_lattice>(p);
-    worm<LATTICE::zcmax>::define_parameters(p);
+    pimc_worm::define_parameters(p);
     return p;
 }
 
-std::string printed_parameters(worm<LATTICE::zcmax> const& sim) {
+// Runs body(sim) on the simulation for the lattice of the parameters, with
+// the ZC the programs choose for it (worm.dispatch.hpp).
+template <class F> void with_simulation(alps::params const& parameters, F&& body) {
+    pimc_worm::with_zc(parameters, [&](auto zc) {
+        worm<decltype(zc)::value> sim(parameters);
+        body(sim);
+    });
+}
+
+template <class Simulation> std::string printed_parameters(Simulation const& sim) {
     std::ostringstream os;
     sim.print_params(os);
     return os.str();
@@ -184,36 +193,37 @@ TEST(Graph, SoftCoreBosonsAgreeWithExactDiagonalization) {
             "--thermalization=100000", "--sweeps=2000000", "--runtimelimit=600", "--seed=2026",
             "--Ntest=1000000", "--Nsave=1000000000000"});  // no periodic checkpoints
     alps::params parameters(a.argc(), a.argv());
-    worm<LATTICE::zcmax>::define_parameters(parameters);
+    pimc_worm::define_parameters(parameters);
     ASSERT_FALSE(parameters.has_missing());
 
-    worm<LATTICE::zcmax> sim(parameters);
-    sim.initialize();
-    sim.run(alps::stop_callback(size_t(parameters["runtimelimit"])));
-    ASSERT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
-    sim.test_conf();
+    with_simulation(parameters, [&](auto& sim) {
+        sim.initialize();
+        sim.run(alps::stop_callback(size_t(parameters["runtimelimit"])));
+        ASSERT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
+        sim.test_conf();
 
-    sim.save((dir / "kite.clone.h5").string());
-    const auto results = alps::collect_results(sim);
-    {
-        alps::hdf5::archive ar((dir / "kite.out.h5").string(), "w");
-        ar["/parameters"] << parameters;
-        ar["/simulation/results"] << results;
-    }
+        sim.save((dir / "kite.clone.h5").string());
+        const alps::accumulators::result_set results = alps::collect_results(sim);
+        {
+            alps::hdf5::archive ar((dir / "kite.out.h5").string(), "w");
+            ar["/parameters"] << parameters;
+            ar["/simulation/results"] << results;
+        }
 
-    const struct { const char* name; double exact; } expected[] = {
-        {"Kinetic_Energy",      -3.030053},
-        {"Potential_Energy",    -2.627503},
-        {"Total_Energy",        -5.657556},
-        {"Number_of_particles",  4.468325},
-    };
-    for (const auto& e : expected) {
-        const double mean = results[e.name].mean<double>();
-        const double error = results[e.name].error<double>();
-        EXPECT_GT(error, 0.) << e.name;
-        EXPECT_LE(std::abs(mean - e.exact), 4 * error)
-            << e.name << " = " << mean << " +/- " << error << ", exact " << e.exact;
-    }
+        const struct { const char* name; double exact; } expected[] = {
+            {"Kinetic_Energy",      -3.030053},
+            {"Potential_Energy",    -2.627503},
+            {"Total_Energy",        -5.657556},
+            {"Number_of_particles",  4.468325},
+        };
+        for (const auto& e : expected) {
+            const double mean = results[e.name].template mean<double>();
+            const double error = results[e.name].template error<double>();
+            EXPECT_GT(error, 0.) << e.name;
+            EXPECT_LE(std::abs(mean - e.exact), 4 * error)
+                << e.name << " = " << mean << " +/- " << error << ", exact " << e.exact;
+        }
+    });
     std::filesystem::remove_all(dir);
 }
 
@@ -227,37 +237,76 @@ TEST(Graph, TypedCouplingsAgreeWithExactDiagonalization) {
     alps::params parameters = typed_kite_parameters(library);
     ASSERT_FALSE(parameters.has_missing());
 
-    worm<LATTICE::zcmax> sim(parameters);
-    sim.initialize();
-    sim.run(alps::stop_callback(size_t(parameters["runtimelimit"])));
-    ASSERT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
-    sim.test_conf();
-    const auto results = alps::collect_results(sim);
-    const struct { const char* name; double exact; } expected[] = {
-        {"Kinetic_Energy",      -2.970249},
-        {"Potential_Energy",    -1.561782},
-        {"Total_Energy",        -4.532032},
-        {"Number_of_particles",  4.074850},
-    };
-    for (const auto& e : expected) {
-        const double mean = results[e.name].mean<double>();
-        const double error = results[e.name].error<double>();
-        EXPECT_GT(error, 0.) << e.name;
-        EXPECT_LE(std::abs(mean - e.exact), 4 * error)
-            << e.name << " = " << mean << " +/- " << error << ", exact " << e.exact;
-    }
+    with_simulation(parameters, [&](auto& sim) {
+        sim.initialize();
+        sim.run(alps::stop_callback(size_t(parameters["runtimelimit"])));
+        ASSERT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
+        sim.test_conf();
+        const alps::accumulators::result_set results = alps::collect_results(sim);
+        const struct { const char* name; double exact; } expected[] = {
+            {"Kinetic_Energy",      -2.970249},
+            {"Potential_Energy",    -1.561782},
+            {"Total_Energy",        -4.532032},
+            {"Number_of_particles",  4.074850},
+        };
+        for (const auto& e : expected) {
+            const double mean = results[e.name].template mean<double>();
+            const double error = results[e.name].template error<double>();
+            EXPECT_GT(error, 0.) << e.name;
+            EXPECT_LE(std::abs(mean - e.exact), 4 * error)
+                << e.name << " = " << mean << " +/- " << error << ", exact " << e.exact;
+        }
 
-    // A run restored from the checkpoint has the same couplings.
-    std::string const clone = (dir / "typed_kite.clone.h5").string();
-    sim.save(clone);
-    args r({"pimc_worm_graph_test", clone});
-    alps::params restored(r.argc(), r.argv(), "/parameters");
-    ASSERT_TRUE(restored.is_restored());
-    worm<LATTICE::zcmax>::define_parameters(restored);
-    worm<LATTICE::zcmax> resumed(restored);
-    EXPECT_EQ(printed_parameters(resumed), printed_parameters(sim));
-    EXPECT_NE(printed_parameters(sim).find("t_hop (bond type 1)                       : 0.2"), std::string::npos)
-        << printed_parameters(sim);
+        // A run restored from the checkpoint has the same couplings.
+        std::string const clone = (dir / "typed_kite.clone.h5").string();
+        sim.save(clone);
+        args r({"pimc_worm_graph_test", clone});
+        alps::params restored(r.argc(), r.argv(), "/parameters");
+        ASSERT_TRUE(restored.is_restored());
+        pimc_worm::define_parameters(restored);
+        std::decay_t<decltype(sim)> resumed(restored);
+        EXPECT_EQ(printed_parameters(resumed), printed_parameters(sim));
+        EXPECT_NE(printed_parameters(sim).find("t_hop (bond type 1)                       : 0.2"), std::string::npos)
+            << printed_parameters(sim);
+    });
+    std::filesystem::remove_all(dir);
+}
+
+// The kite runs with ZC = 3 (its site 2 has three neighbors). A checkpoint
+// written with another ZC, such as one of pimc_worm_alps before it chose ZC
+// (always 6), holds rows of another width and is refused, as is one that
+// does not record its ZC.
+TEST(Graph, CheckpointOfAnotherZcIsRefused) {
+    std::filesystem::path const dir = work_dir();
+    std::filesystem::path const library = write_library(dir);
+    alps::params parameters = typed_kite_parameters(library);
+    std::string const file = (dir / "zc.clone.h5").string();
+    std::string const zc = "/simulation/realizations/0/clones/0/checkpoint/configuration/ZC";
+    EXPECT_EQ(pimc_worm::choose_zc(alps_lattice(parameters).max_degree()), 3u);
+    with_simulation(parameters, [&](auto& sim) {
+        sim.initialize();
+        sim.save(file);
+        auto refused = [&](std::string const& message) {
+            std::decay_t<decltype(sim)> resumed(parameters);
+            try {
+                resumed.load(file);
+                ADD_FAILURE() << "the checkpoint was accepted";
+            }
+            catch (std::runtime_error const& e) {
+                EXPECT_NE(std::string(e.what()).find(message), std::string::npos) << e.what();
+            }
+        };
+        {
+            alps::hdf5::archive ar(file, "a");
+            ar[zc] << std::size_t(6);
+        }
+        refused("written for 6 neighbors of a site, this lattice runs with 3");
+        {
+            alps::hdf5::archive ar(file, "a");
+            ar.delete_data(zc);
+        }
+        refused("does not record");
+    });
     std::filesystem::remove_all(dir);
 }
 
@@ -268,7 +317,7 @@ TEST(Graph, ImpossibleTypedCouplingsAreRefused) {
     auto refused = [&](std::vector<std::string> const& extra, std::string const& message) {
         try {
             alps::params p = typed_kite_parameters(library, extra);
-            worm<LATTICE::zcmax> sim(p);
+            with_simulation(p, [](auto&) {});
             ADD_FAILURE() << extra.front() << " was accepted";
         }
         catch (std::runtime_error const& e) {
@@ -299,22 +348,24 @@ alps::accumulators::result_set run_against_exact(std::vector<std::string> input,
     args a(input);
     alps::params parameters(a.argc(), a.argv());
     pimc_worm_input::supply_alps_names<alps_lattice>(parameters);
-    worm<LATTICE::zcmax>::define_parameters(parameters);
+    pimc_worm::define_parameters(parameters);
     EXPECT_FALSE(parameters.has_missing());
 
-    worm<LATTICE::zcmax> sim(parameters);
-    sim.initialize();
-    sim.run(alps::stop_callback(size_t(parameters["runtimelimit"])));
-    EXPECT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
-    sim.test_conf();
-    const auto results = alps::collect_results(sim);
-    for (const auto& e : expected) {
-        const double mean = results[e.name].mean<double>();
-        const double error = results[e.name].error<double>();
-        EXPECT_GT(error, 0.) << e.name;
-        EXPECT_LE(std::abs(mean - e.value), 4 * error)
-            << e.name << " = " << mean << " +/- " << error << ", exact " << e.value;
-    }
+    alps::accumulators::result_set results;
+    with_simulation(parameters, [&](auto& sim) {
+        sim.initialize();
+        sim.run(alps::stop_callback(size_t(parameters["runtimelimit"])));
+        EXPECT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
+        sim.test_conf();
+        results = alps::collect_results(sim);
+        for (const auto& e : expected) {
+            const double mean = results[e.name].mean<double>();
+            const double error = results[e.name].error<double>();
+            EXPECT_GT(error, 0.) << e.name;
+            EXPECT_LE(std::abs(mean - e.value), 4 * error)
+                << e.name << " = " << mean << " +/- " << error << ", exact " << e.value;
+        }
+    });
     return results;
 }
 
@@ -404,44 +455,45 @@ TEST(Graph, DisorderFileAgreesWithExactDiagonalization) {
     alps::params parameters = typed_kite_parameters(library, {"--disorder_file=" + file.string()});
     ASSERT_FALSE(parameters.has_missing());
 
-    worm<LATTICE::zcmax> sim(parameters);
-    sim.initialize();
-    sim.run(alps::stop_callback(size_t(parameters["runtimelimit"])));
-    ASSERT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
-    sim.test_conf();
-    const auto results = alps::collect_results(sim);
-    const struct { const char* name; double exact; } expected[] = {
-        {"Kinetic_Energy",      -3.167484},
-        {"Potential_Energy",    -1.383685},
-        {"Total_Energy",        -4.551170},
-        {"Number_of_particles",  3.946796},
-    };
-    for (const auto& e : expected) {
-        const double mean = results[e.name].mean<double>();
-        const double error = results[e.name].error<double>();
-        EXPECT_LE(std::abs(mean - e.exact), 4 * error)
-            << e.name << " = " << mean << " +/- " << error << ", exact " << e.exact;
-    }
-    const double density[] = {1.198296, 0.947370, 0.714875, 1.086256};
-    const auto mean = results["Density_Distribution"].mean<std::vector<double>>();
-    const auto error = results["Density_Distribution"].error<std::vector<double>>();
-    ASSERT_EQ(mean.size(), 4u);
-    for (size_t s = 0; s < 4; ++s)
-        EXPECT_LE(std::abs(mean[s] - density[s]), 4 * error[s])
-            << "Density_Distribution[" << s << "] = " << mean[s] << " +/- " << error[s] << ", exact " << density[s];
+    with_simulation(parameters, [&](auto& sim) {
+        sim.initialize();
+        sim.run(alps::stop_callback(size_t(parameters["runtimelimit"])));
+        ASSERT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
+        sim.test_conf();
+        const alps::accumulators::result_set results = alps::collect_results(sim);
+        const struct { const char* name; double exact; } expected[] = {
+            {"Kinetic_Energy",      -3.167484},
+            {"Potential_Energy",    -1.383685},
+            {"Total_Energy",        -4.551170},
+            {"Number_of_particles",  3.946796},
+        };
+        for (const auto& e : expected) {
+            const double mean = results[e.name].template mean<double>();
+            const double error = results[e.name].template error<double>();
+            EXPECT_LE(std::abs(mean - e.exact), 4 * error)
+                << e.name << " = " << mean << " +/- " << error << ", exact " << e.exact;
+        }
+        const double density[] = {1.198296, 0.947370, 0.714875, 1.086256};
+        const auto mean = results["Density_Distribution"].template mean<std::vector<double>>();
+        const auto error = results["Density_Distribution"].template error<std::vector<double>>();
+        ASSERT_EQ(mean.size(), 4u);
+        for (size_t s = 0; s < 4; ++s)
+            EXPECT_LE(std::abs(mean[s] - density[s]), 4 * error[s])
+                << "Density_Distribution[" << s << "] = " << mean[s] << " +/- " << error[s] << ", exact " << density[s];
 
-    // A run restored from the checkpoint keeps the couplings it started
-    // with, even though the file has changed since.
-    std::string const clone = (dir / "disorder.clone.h5").string();
-    sim.save(clone);
-    std::ofstream(file) << "# site mu\nsite 0 -3\n";
-    args r({"pimc_worm_graph_test", clone});
-    alps::params restored(r.argc(), r.argv(), "/parameters");
-    ASSERT_TRUE(restored.is_restored());
-    worm<LATTICE::zcmax>::define_parameters(restored);
-    worm<LATTICE::zcmax> resumed(restored);
-    EXPECT_EQ(printed_parameters(resumed), printed_parameters(sim));
-    EXPECT_EQ(restored["disorder"].as<std::string>(), parameters["disorder"].as<std::string>());
+        // A run restored from the checkpoint keeps the couplings it started
+        // with, even though the file has changed since.
+        std::string const clone = (dir / "disorder.clone.h5").string();
+        sim.save(clone);
+        std::ofstream(file) << "# site mu\nsite 0 -3\n";
+        args r({"pimc_worm_graph_test", clone});
+        alps::params restored(r.argc(), r.argv(), "/parameters");
+        ASSERT_TRUE(restored.is_restored());
+        pimc_worm::define_parameters(restored);
+        std::decay_t<decltype(sim)> resumed(restored);
+        EXPECT_EQ(printed_parameters(resumed), printed_parameters(sim));
+        EXPECT_EQ(restored["disorder"].as<std::string>(), parameters["disorder"].as<std::string>());
+    });
     std::filesystem::remove_all(dir);
 }
 
@@ -518,7 +570,7 @@ TEST(Graph, ImpossibleDisorderFileIsRefused) {
         std::ofstream(file) << text;
         try {
             alps::params p = typed_kite_parameters(library, {"--disorder_file=" + file.string()});
-            worm<LATTICE::zcmax> sim(p);
+            with_simulation(p, [](auto&) {});
             ADD_FAILURE() << text << " was accepted";
         }
         catch (std::runtime_error const& e) {

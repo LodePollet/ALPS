@@ -3,7 +3,7 @@
 Status: steps 1, 3, 4 and 5 of section 6 are implemented (`alps_lattice.hpp`,
 `pimc_worm_alps`, `test/lattice_test.cpp`; couplings by site and bond type,
 `UNISYS` removed, section 3); step 2, one executable, is in progress there
-(2.1 done). The
+(2.1 and 2.2 done). The
 ALPS interfaces it names are those of ALPS 3.1.0.
 Feedback from the ALPS developers:
 the models (Bose-Hubbard, XXZ) stay hard-coded in `model.hpp`; the lattice
@@ -72,15 +72,14 @@ for each bond b = (s, t):
   parallel; whether the build then takes longer than today's seven
   lattices is to be measured.
 - B: one CMake option `PIMC_WORM_ZCMAX`, with a run-time check that the
-  lattice's maximum degree fits. This is what `pimc_worm_alps` does until A
-  is in place.
+  lattice's maximum degree fits. This is what `pimc_worm_alps` did before A.
 
 A checkpoint stores `ZC` association slots per vertex (`worm.output.ipp`).
 The dispatch picks the same `ZC` again on restore, since the checkpoint
-carries the lattice. A checkpoint of another `ZC` (one of today's
-`pimc_worm_alps`, with `ZC = 6`) must be refused: `load` reads the rows with
-the stride `ZC + 5` and does not check it yet, so the dispatch (step 2.2 of
-section 6) adds that check.
+carries the lattice. `load` reads the rows with the stride `ZC + 5`, so
+`save` records `ZC` and `load` refuses a checkpoint of another `ZC`, and one
+of `pimc_worm_alps` from before the dispatch (built for `ZC = 6`), which
+does not record it.
 
 ### 2.3 Winding numbers
 
@@ -322,8 +321,9 @@ now plus one multiplication. A disordered system reads nothing extra.
 - The other five lattices agree with ALPS's `chain lattice`, `square lattice`,
   `simple cubic lattice`, `ladder` and `triangular lattice`, including the open
   variants of chain and square.
-- `ZC` is a CMake option for `pimc_worm_alps` (`PIMC_WORM_ZCMAX`, default 6);
-  a lattice with more neighbors is refused at start-up.
+- `pimc_worm_alps` runs the smallest of `ZC` = 2, 3, 4, 6, 8, 12 that holds
+  the lattice (`worm.dispatch.hpp`); a lattice with more than 12 neighbors of
+  a site is refused at start-up.
 
 ## 5b. Succeeding `worms`
 
@@ -456,6 +456,9 @@ it must provide before the switch:
    2. Run-time dispatch in `pimc_worm_alps`, through one helper shared by the
       serial and MPI drivers and the tests; `PIMC_WORM_ZCMAX` goes. `load`
       refuses a checkpoint whose rows were written with another `ZC`.
+      Done: `worm.dispatch.hpp`, one object per `ZC`; the 15 seeded runs
+      are again identical, with square at `ZC = 4` and honeycomb at 3 in
+      `pimc_worm_alps`.
    3. All ED inputs on ALPS lattices (`test/ed_test.cpp`): the cubic inputs
       become `open simple cubic lattice`, `open_chain_test` uses
       `open chain lattice`, an explicit flag per input says whether

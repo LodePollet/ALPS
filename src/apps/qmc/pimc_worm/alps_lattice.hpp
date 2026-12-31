@@ -32,17 +32,14 @@
 
 #include <Eigen/Dense>
 
-#ifndef PIMC_WORM_ZCMAX
-#define PIMC_WORM_ZCMAX 6
-#endif
-
 struct alps_lattice {
     using Base = alps_lattice;
 
     // Capacity of a winding vector; the lattice's own dimension is get_dim().
     static constexpr size_t dim = 3;
-    // Maximum coordination number, which sizes every diagram element.
-    static constexpr size_t zcmax = PIMC_WORM_ZCMAX;
+    // The largest number of neighbors of a site that pimc_worm is built for;
+    // it runs the smallest ZC that holds max_degree() (worm.dispatch.hpp).
+    static constexpr size_t zcmax = 12;
 
     using SiteType = int;
     using SiteIndex = int;
@@ -149,13 +146,20 @@ struct alps_lattice {
                                          "site to have a neighbor");
             if (sites_[s].size() > zcmax)
                 throw std::runtime_error("site " + std::to_string(s) + " has " + std::to_string(sites_[s].size())
-                                         + " neighbors, more than PIMC_WORM_ZCMAX = " + std::to_string(zcmax));
+                                         + " neighbors, more than " + std::to_string(zcmax)
+                                         + ", the most pimc_worm is built for");
         }
     }
 
     size_t get_dim() const {return dim_;}
     size_t get_nbasis() const {return n_basis_;}
     size_t get_zcoord(SiteIndex s) const {return sites_.at(s).size();}
+    // The largest number of neighbors of a site.
+    size_t max_degree() const {
+        size_t d = 0;
+        for (auto const& s : sites_) d = std::max(d, s.size());
+        return d;
+    }
     size_t get_Nsites() const {return sites_.size();}
     size_t get_Nbonds() const {return BondIndices_.size();}
     size_t get_N_nb(SiteIndex s) const {return sites_.at(s).size();}

@@ -22,7 +22,7 @@ exact-diagonalization references) without their build scripts; their
 The upstream repository is licensed under the GPL-3.0. Its copyright holders,
 Jonas Greitemann, Nicolas Sadoune and Lode Pollet, relicense the code here
 under the MIT License of ALPS. Files added in ALPS in 2026 (`alps_lattice.hpp`,
-`alps_input.hpp`, `random_streams.hpp`, `worm.instance.cpp` and the tests `test/*_test.cpp` and
+`alps_input.hpp`, `random_streams.hpp`, `worm.instance.cpp`, `worm.dispatch.hpp` and the tests `test/*_test.cpp` and
 `test/mpi_checkpoints.cmake`) are by Lode Pollet alone. Changes made for ALPS:
 
 - MIT/SPDX file headers, and an MIT notice in the start-up banner
@@ -39,7 +39,9 @@ under the MIT License of ALPS. Files added in ALPS in 2026 (`alps_lattice.hpp`,
   `worm.cpp`, `worm.update.cpp` and `worm.output.cpp` are now `worm.ipp`,
   `worm.update.ipp` and `worm.output.ipp`, instantiated in
   `worm.instance.cpp`, and the parameters, which do not depend on `ZC`, are
-  defined in `worm.parameters.cpp`.
+  defined in `worm.parameters.cpp`. `pimc_worm_alps` chooses `ZC` at run
+  time (`worm.dispatch.hpp`); a checkpoint records its `ZC`, and one of
+  another `ZC` is refused.
 - A detailed-balance fix in `DELETEKINK` (`worm.update.ipp`): its acceptance
   ratio used the coordination number of the site the worm head leaves, where
   the reverse `INSERTKINK` picks the bond with 1/(coordination number of the
@@ -66,9 +68,11 @@ lattice, `pimc_worm_<lattice>`, and `pimc_worm_<lattice>_mpi` as well when
 `ALPS_ENABLE_MPI=ON`.
 
 `pimc_worm_alps` takes its lattice from the ALPS lattice library instead
-(`alps_lattice.hpp`): any lattice whose sites have at most `PIMC_WORM_ZCMAX`
-neighbors, selected with `LATTICE`, `L` and, where the lattice has them, `W`
-and `H` in place of `Lx`, `Ly`, `Lz` and `pbcx`, `pbcy`, `pbcz`:
+(`alps_lattice.hpp`): any lattice whose sites have at most 12 neighbors. It
+is compiled for 2, 3, 4, 6, 8 and 12 neighbors and runs the smallest that
+holds the lattice (`worm.dispatch.hpp`). The lattice is selected with
+`LATTICE`, `L` and, where the lattice has them, `W` and `H` in place of `Lx`,
+`Ly`, `Lz` and `pbcx`, `pbcy`, `pbcz`:
 
 ```ini
 LATTICE = "triangular lattice"
@@ -180,7 +184,6 @@ in every direction and no disorder file; otherwise they are not measured.
 | CMake option | Default | Effect |
 |---|---|---|
 | `PIMC_WORM_LATTICES` | all | Lattices to build: `chain`, `square`, `cubic`, `ladder`, `triangular`, `honeycomb`, `alps` |
-| `PIMC_WORM_ZCMAX` | `6` | `pimc_worm_alps`: largest number of neighbors of a site |
 | `PIMC_WORM_DSTRUC` | `LIST` | Diagram data structure: `AVL`, `LIST` or `LIST_STACK` |
 | `PIMC_WORM_CWINDOW` | `OFF` | Canonical window for the Green's function: the particle number stays near `canonical`, which must then be given (≥ 0); without it a `canonical` ≥ 0 is refused. The tests in `test/BoseHubbard_Canonical` need it |
 | `PIMC_WORM_MATSUBARA` | `OFF` | `G(k, omega_n)` and binned `G(k=0, tau)` measurements; `Nfreq > 0` stops with an error on a 3D lattice |
@@ -344,6 +347,10 @@ measurements made after the resume. In a checkpoint written before `Potential_En
 measurements of the slice at τ = 0; the resumed run adds averages over
 imaginary time to them. The mean stays right, but the error bar of the
 mixture is not, so resume such a checkpoint with `--reset-statistics`.
+
+A checkpoint of `pimc_worm_alps` written before it chose the number of
+neighbors at run time does not record it and is refused; start such a run
+anew.
 
 [tutorials/mc-10-pimc-worm](../../../../tutorials/mc-10-pimc-worm) computes
 the stiffness of the Bose-Hubbard model both ways.

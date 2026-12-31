@@ -8,11 +8,11 @@
 # The lattice sets the maximum coordination number that sizes every diagram
 # element, so it is chosen at compile time: one executable per lattice.
 # "alps" builds pimc_worm_alps, which reads any lattice of the ALPS lattice
-# library whose coordination number is at most PIMC_WORM_ZCMAX.
+# library with at most 12 neighbors of a site: it is compiled for several
+# coordination numbers and runs the smallest that fits (worm.dispatch.hpp).
 set(PIMC_WORM_LATTICES chain square cubic ladder triangular honeycomb alps
   CACHE STRING "Lattices for which pimc_worm executables are built")
-set(PIMC_WORM_ZCMAX 6 CACHE STRING
-  "pimc_worm_alps: maximum coordination number of the lattice")
+set(_pimc_worm_zc_values 2 3 4 6 8 12)  # the cases of pimc_worm::with_zc
 set(PIMC_WORM_DSTRUC LIST CACHE STRING
   "pimc_worm diagram data structure: AVL, LIST or LIST_STACK")
 set_property(CACHE PIMC_WORM_DSTRUC PROPERTY STRINGS AVL LIST LIST_STACK)
@@ -39,6 +39,15 @@ if(DEFINED PIMC_WORM_UNIFORM AND NOT PIMC_WORM_UNIFORM)
     "type at run time (t_hop0, t_hop1, ...; see src/apps/qmc/pimc_worm/README.md). "
     "Remove PIMC_WORM_UNIFORM from the build cache (cmake -U PIMC_WORM_UNIFORM).")
 endif()
+# PIMC_WORM_ZCMAX fixed the coordination number of pimc_worm_alps; it now
+# chooses it at run time.
+if(DEFINED PIMC_WORM_ZCMAX)
+  if(NOT PIMC_WORM_ZCMAX STREQUAL "6")
+    message(FATAL_ERROR "PIMC_WORM_ZCMAX was removed: pimc_worm_alps chooses the coordination number at "
+      "run time, up to 12. Remove it from the build cache (cmake -U PIMC_WORM_ZCMAX).")
+  endif()
+  unset(PIMC_WORM_ZCMAX CACHE)
+endif()
 if(PIMC_WORM_CWINDOW)
   list(APPEND _pimc_worm_definitions CAN_WINDOW)
 endif()
@@ -55,13 +64,21 @@ foreach(lattice IN LISTS PIMC_WORM_LATTICES)
     message(FATAL_ERROR "Unknown pimc_worm lattice ${lattice}")
   endif()
   set(impl pimc_worm_${lattice}_impl)
-  add_library(${impl} STATIC worm.instance.cpp worm.parameters.cpp)
   if(lattice STREQUAL "alps")
-    target_compile_definitions(${impl} PUBLIC LATTICE=alps_lattice PIMC_WORM_ALPS_LATTICE
-      PIMC_WORM_ZCMAX=${PIMC_WORM_ZCMAX} ${_pimc_worm_definitions})
+    set(definitions LATTICE=alps_lattice PIMC_WORM_ALPS_LATTICE ${_pimc_worm_definitions})
+    # one translation unit for each coordination number, compiled in parallel
+    add_library(${impl} STATIC worm.parameters.cpp)
+    foreach(zc IN LISTS _pimc_worm_zc_values)
+      add_library(${impl}_zc${zc} OBJECT worm.instance.cpp)
+      target_compile_definitions(${impl}_zc${zc} PRIVATE ${definitions} PIMC_WORM_ZC=${zc})
+      target_link_libraries(${impl}_zc${zc} PRIVATE ALPS::alps Eigen3::Eigen)
+      target_sources(${impl} PRIVATE $<TARGET_OBJECTS:${impl}_zc${zc}>)
+    endforeach()
   else()
-    target_compile_definitions(${impl} PUBLIC LATTICE=${lattice} ${_pimc_worm_definitions})
+    set(definitions LATTICE=${lattice} ${_pimc_worm_definitions})
+    add_library(${impl} STATIC worm.instance.cpp worm.parameters.cpp)
   endif()
+  target_compile_definitions(${impl} PUBLIC ${definitions})
   target_link_libraries(${impl} PUBLIC ALPS::alps Eigen3::Eigen)
 
   add_executable(pimc_worm_${lattice} worm.run.cpp)

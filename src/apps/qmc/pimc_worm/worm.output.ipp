@@ -108,6 +108,7 @@ void worm<ZC>::save(alps::hdf5::archive & ar) const {
   ar["checkpoint/sweeps"] << sweeps;
   ar["checkpoint/counter"] << counter;
   ar["checkpoint/update_statistics"] << update_statistics;
+  ar["checkpoint/configuration/ZC"] << zcmax;  // the stride of operator_string
   ar["checkpoint/configuration/operator_string"] << serialize_op_string();
   ar["checkpoint/configuration/mWinding"] << wind_vec;
   ar["checkpoint/configuration/nrvertex"] << nrvertex;
@@ -168,6 +169,24 @@ void worm<ZC>::load(alps::hdf5::archive & ar) {
   ar["checkpoint/sweeps"] >> sweeps;
   ar["checkpoint/counter"] >> counter;
   ar["checkpoint/update_statistics"] >> update_statistics;
+  // Every element of operator_string holds ZC associations. Checkpoints
+  // record ZC since pimc_worm_alps chooses it from the lattice; one of
+  // pimc_worm_alps from before, built for PIMC_WORM_ZCMAX, is refused. A
+  // program with a lattice of its own has always run with one ZC.
+  {
+    std::size_t saved_zc = zcmax;
+    if (ar.is_data("checkpoint/configuration/ZC"))
+      ar["checkpoint/configuration/ZC"] >> saved_zc;
+#ifdef PIMC_WORM_ALPS_LATTICE
+    else
+      throw std::runtime_error("the checkpoint was written by a pimc_worm_alps built for one number of "
+                               "neighbors (PIMC_WORM_ZCMAX), which it does not record; restart the run");
+#endif
+    if (saved_zc != zcmax)
+      throw std::runtime_error("the checkpoint was written for " + std::to_string(saved_zc)
+                               + " neighbors of a site, this lattice runs with " + std::to_string(zcmax)
+                               + "; restart the run");
+  }
   ar["checkpoint/configuration/operator_string"] >> op_string_arr;
   ar["checkpoint/configuration/mWinding"] >> wind_vec;
   ar["checkpoint/configuration/nrvertex"] >> nrvertex;
