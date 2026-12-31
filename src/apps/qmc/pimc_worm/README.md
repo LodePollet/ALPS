@@ -177,6 +177,7 @@ in every direction and no disorder file; otherwise they are not measured.
 | `PIMC_WORM_CWINDOW` | `OFF` | Canonical window for the Green's function: the particle number stays near `canonical`, which must then be given (≥ 0); without it a `canonical` ≥ 0 is refused. The tests in `test/BoseHubbard_Canonical` need it |
 | `PIMC_WORM_MATSUBARA` | `OFF` | `G(k, omega_n)` and binned `G(k=0, tau)` measurements; `Nfreq > 0` stops with an error on a 3D lattice |
 | `PIMC_WORM_DEBUG` | `OFF` | Check the configuration after every update |
+| `PIMC_WORM_ED_TESTS` | `OFF` | Test the inputs of `test/*/parameter_files` against their exact diagonalization, about an hour (see Tests) |
 
 ## Running
 
@@ -358,18 +359,26 @@ with frequent checkpoints and requires one checkpoint file per rank:
 ctest -R pimc_worm
 ```
 
-Each directory in `test/` compares a short run with exact diagonalization:
+Each directory in `test/` holds inputs (`parameter_files/`) and their exact
+diagonalization (`ED_*/`). `test/ed_test.cpp` runs each input and compares
+the energies and a few entries of `Density_Matrix` and `DensDens_CorrFun`
+with the exact values. One input takes up to a quarter of an hour, all of
+them about an hour, so these tests are built only with
+`PIMC_WORM_ED_TESTS=ON` and carry the label `extensive`:
 
 ```sh
-cd test/BoseHubbard_GrandCanonical
-mkdir run && cd run
-pimc_worm_chain ../parameter_files/chain.ini
-cd .. && python compare.py chain
+cmake -DPIMC_WORM_ED_TESTS=ON .
+ctest -L pimc_worm -LE extensive   # without them
+ctest -R pimc_worm_ed -j6          # only them
 ```
+
+The inputs in `test/BoseHubbard_Canonical` run only in a build with
+`PIMC_WORM_CWINDOW=ON`, and the others only in a build without it.
+The `compare.py` scripts are the original manual check, of an output file
+`run/<input>.out.h5` that running `../parameter_files/<input>.ini` in `run/` writes.
 
 ## Not yet integrated
 
 The models stay in `model.hpp`. `pimc_worm_alps` is the first step towards
 ALPS lattices; the remaining step, one executable for all lattices, is
 described in [docs/alps_lattice_design.md](docs/alps_lattice_design.md).
-The exact-diagonalization comparisons are not yet registered with CTest.

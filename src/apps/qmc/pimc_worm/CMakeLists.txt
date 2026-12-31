@@ -19,6 +19,7 @@ set_property(CACHE PIMC_WORM_DSTRUC PROPERTY STRINGS AVL LIST LIST_STACK)
 option(PIMC_WORM_CWINDOW "pimc_worm: canonical window for the Green's function" OFF)
 option(PIMC_WORM_MATSUBARA "pimc_worm: G(k,omega_n) and binned G(k=0,tau) measurements" OFF)
 option(PIMC_WORM_DEBUG "pimc_worm: check the configuration after every update" OFF)
+option(PIMC_WORM_ED_TESTS "pimc_worm: test the inputs of test/*/parameter_files against their exact diagonalization (about an hour)" OFF)
 
 # lattice.hpp uses Eigen, which ALPS treats as optional (see src/alps/CMakeLists.txt).
 find_package(Eigen3 CONFIG QUIET)
@@ -113,5 +114,21 @@ if(ALPS_BUILD_TESTING)
     add_executable(pimc_worm_graph_test test/graph_test.cpp)
     target_link_libraries(pimc_worm_graph_test PRIVATE pimc_worm_alps_impl)
     alps_add_gtest(pimc_worm_graph_test COMPONENT pimc_worm)
+  endif()
+
+  # The inputs of test/*/parameter_files on each lattice against the exact
+  # diagonalization next to them, minutes per input: test/ed_test.cpp. The
+  # canonical inputs run in a PIMC_WORM_CWINDOW build, the others without it.
+  # Their own option, not ALPS_BUILD_EXTENSIVE_TESTS, keeps them out of the
+  # weekly extensive CI job; ctest -L pimc_worm -LE extensive leaves them out.
+  if(PIMC_WORM_ED_TESTS)
+    foreach(lattice chain square cubic ladder triangular honeycomb)
+      if(TARGET pimc_worm_${lattice}_impl)
+        add_executable(pimc_worm_ed_${lattice}_test test/ed_test.cpp)
+        target_link_libraries(pimc_worm_ed_${lattice}_test PRIVATE pimc_worm_${lattice}_impl)
+        target_compile_definitions(pimc_worm_ed_${lattice}_test PRIVATE PIMC_WORM_ED_LATTICE="${lattice}")
+        alps_add_gtest(pimc_worm_ed_${lattice}_test COMPONENT pimc_worm LABELS extensive scientific TIMEOUT 1800)
+      endif()
+    endforeach()
   endif()
 endif()
