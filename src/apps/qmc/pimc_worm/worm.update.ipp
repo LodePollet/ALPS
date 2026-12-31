@@ -13,7 +13,8 @@
 #include <cassert>
 
 
-void worm::update() {
+template <std::size_t ZC>
+void worm<ZC>::update() {
 
   do {
     double q = rnd(MyGenerator);
@@ -105,7 +106,8 @@ void worm::update() {
 }
 
 
-int worm::INSERTWORM() {
+template <std::size_t ZC>
+int worm<ZC>::INSERTWORM() {
 #ifdef DEBUGMODE
   if (!worm_diag) {
     cerr << "\nNon diagonal configuration in INSERTWORM ? \n" ; 
@@ -122,8 +124,8 @@ int worm::INSERTWORM() {
   cout << "INSERTWORM : isite " << isite << "\t start_time "<< start_time << "\n";
 #endif
   // find suitable place to make a worm pair
-  Diagram_type::iterator cycle_it = dummy_it[isite];
-  Diagram_type::iterator prev_it = cycle_it;
+  diagram_iterator cycle_it = dummy_it[isite];
+  diagram_iterator prev_it = cycle_it;
   if (operator_string[isite].size() != 1) // dummy element always there
   {
     
@@ -194,7 +196,8 @@ int worm::INSERTWORM() {
 
 
 
-int worm::MOVEWORM() {
+template <std::size_t ZC>
+int worm<ZC>::MOVEWORM() {
 #ifdef DEBUGMODE
   if (worm_diag) cerr << "\n# Configuration is diagonal in MOVEWORM ? " << "\n";
   std::cout << "# Welcome to MOVEWORM.\n";
@@ -203,10 +206,10 @@ int worm::MOVEWORM() {
   int dir = (rnd(MyGenerator) < 0.5 ? 1 : -1);
   
   SiteIndex isite = worm_head_it->link();
-  Diagram_type::iterator itn = worm_head_it;
+  diagram_iterator itn = worm_head_it;
   ++itn;
   if (itn == operator_string[isite].end() ) itn = operator_string[isite].begin();
-  Diagram_type::iterator itp = worm_head_it;
+  diagram_iterator itp = worm_head_it;
   if (itp == operator_string[isite].begin() ) itp = operator_string[isite].end();
   --itp;
   
@@ -220,8 +223,8 @@ int worm::MOVEWORM() {
          for (size_t const& j : zc[isite]) {
             if (nb[isite][j] == worm_tail_it->link() ) {
               size_t oppdir = opposite_direction[isite][j];
-              Diagram_type::iterator it_nb = worm_head_it->get_assoc(j);
-              Diagram_type::iterator it_up = it_nb;
+              diagram_iterator it_nb = worm_head_it->get_assoc(j);
+              diagram_iterator it_up = it_nb;
               ++it_up; if (it_up == operator_string[worm_tail_it->link()].end() ) it_up = operator_string[worm_tail_it->link()].begin();
               worm_head_it->set_assoc(j, it_up);
               it_nb->set_assoc(oppdir, worm_head_it);
@@ -232,7 +235,7 @@ int worm::MOVEWORM() {
          worm_at_stop = +1;
        }
        else if (worm_passes_nb_kink) {
-         Diagram_type::iterator it_nb, it_up;
+         diagram_iterator it_nb, it_up;
          for (auto const& zci : zc[worm_head_it->link()]) {
            SiteIndex adj_site = nb[worm_head_it->link()][zci];
            it_nb = worm_head_it->get_assoc(zci) ;
@@ -359,7 +362,7 @@ int worm::MOVEWORM() {
        if ( worm_meas_densmat ) {
          if (itp->color() < 0) return impossible; // cannot pass worm tail
          
-         Diagram_type::iterator it_up = worm_head_it;
+         diagram_iterator it_up = worm_head_it;
          ++it_up; if (it_up == operator_string[isite].end()) it_up = operator_string[isite].begin();
          for (size_t const& j : zc[isite]) {
            if (nb[isite][j] == worm_tail_it->link()) {
@@ -375,9 +378,9 @@ int worm::MOVEWORM() {
        }
        else if (worm_passes_nb_kink) {
          // do nothing ?
-         Diagram_type::iterator it_up = worm_head_it;
+         diagram_iterator it_up = worm_head_it;
          ++it_up; if (it_up == operator_string[isite].end()) it_up = operator_string[isite].begin();
-         Diagram_type::iterator it_nb;
+         diagram_iterator it_nb;
          for (auto const& zci : zc[isite]) {
            SiteIndex adj_site =nb[isite][zci];
            it_nb = worm_head_it->get_assoc(zci);
@@ -507,7 +510,8 @@ int worm::MOVEWORM() {
 
 
 
-int worm::INSERTKINK() {
+template <std::size_t ZC>
+int worm<ZC>::INSERTKINK() {
   //std::cout << "# Welcome to INSERTKINK worm_at_stop, site, time : " << worm_at_stop << " " << worm_head_it->link() << " " << worm_head_it->time() << "\t" << worm_head_it->get_assoc(0)->time() << "\t" << worm_head_it->get_assoc(1)->time() << "\n";
 #ifdef DEBUGMODE
   if (worm_diag) cerr << "Diagonal configuration in INSERTKINK ? \n\n";
@@ -540,8 +544,8 @@ int worm::INSERTKINK() {
   StateType n_diff = n_up - n_down;
   
   // let's set the iterator on the adjacent site right
-  Diagram_type::iterator it_adj = worm_head_it->get_assoc(nbs);
-  Diagram_type::iterator itp_adj = it_adj;
+  diagram_iterator it_adj = worm_head_it->get_assoc(nbs);
+  diagram_iterator itp_adj = it_adj;
 
   if (itp_adj == operator_string[adj_site].begin()) itp_adj = operator_string[adj_site].end();
   --itp_adj;
@@ -599,7 +603,7 @@ int worm::INSERTKINK() {
     else {
       it_adj = operator_string[adj_site].insert(it_adj, new_elem1);
       find_assoc_insert(adj_site, it_adj, 0);
-      Diagram_type::iterator new_it = operator_string[adj_site].insert(it_adj, new_elem2);
+      diagram_iterator new_it = operator_string[adj_site].insert(it_adj, new_elem2);
       find_assoc_insert(adj_site, new_it, -1);
       worm_head_it->set_assoc(nbs, it_adj);
       worm_head_it = new_it;
@@ -619,14 +623,15 @@ int worm::INSERTKINK() {
 }
 
 
-int worm::DELETEKINK() {
+template <std::size_t ZC>
+int worm<ZC>::DELETEKINK() {
   
 #ifdef DEBUGMODE
   cout << "# Welcome to DELETEKINK : \n";
 #endif
   if (worm_meas_densmat ) return impossible; // no density matrix measurement
 
-  Diagram_type::iterator it = worm_head_it;                                    // it should become the iterator pointing to the kink to be deleted; needs to be changed depending on worm_at_stop == +/- 1
+  diagram_iterator it = worm_head_it;                                    // it should become the iterator pointing to the kink to be deleted; needs to be changed depending on worm_at_stop == +/- 1
   SiteIndex isite = it->link();                                                   // worm is linked to itself
   StateType n_out;
 #ifdef DEBUGMODE
@@ -663,7 +668,7 @@ int worm::DELETEKINK() {
       if (nb[isite][zci] == adj_site) { linkdir = zci; linkdir_found = true; break; }
     }
   assert(linkdir_found);
-  Diagram_type::iterator itlink = it->get_assoc(linkdir);
+  diagram_iterator itlink = it->get_assoc(linkdir);
   StateType n_A_link = itlink->after();                               // occupancy on kink after  the hopping event on the linked site
   StateType n_B_link = itlink->before();                              // occupancy on kink before the hopping event on the linked site
   
@@ -719,7 +724,8 @@ int worm::DELETEKINK() {
 }
 
 
-void worm::PASS_DUMMY(const int dir, const SiteType isite) {
+template <std::size_t ZC>
+void worm<ZC>::PASS_DUMMY(const int dir, const SiteType isite) {
 #ifdef DEBUGMODE
   cout << "\n# PASSING DUMMY... dir = " << dir << "\n";
 #endif
@@ -781,7 +787,8 @@ void worm::PASS_DUMMY(const int dir, const SiteType isite) {
   return;
 }
 
-int worm::PASSINTERACTION(const int dir, const Diagram_type::iterator it) {
+template <std::size_t ZC>
+int worm<ZC>::PASSINTERACTION(const int dir, const diagram_iterator it) {
   //std::cout <<"# PASSINTERACTION...\n";
   // here : it is the iterator to the kink that will be passed, not the worm_head_it
   SiteIndex isite = worm_head_it->link();                             // current site
@@ -820,7 +827,7 @@ int worm::PASSINTERACTION(const int dir, const Diagram_type::iterator it) {
       new_elem.time(it->time());
       new_elem.before(n_B);
       new_elem.after(n_A);
-      Diagram_type::iterator itn = it;
+      diagram_iterator itn = it;
       ++itn; if (itn == operator_string[isite].end() ) itn = operator_string[isite].begin();
       worm_head_it = operator_string[isite].insert(itn, new_elem);
       find_assoc_insert(isite, worm_head_it, +1);
@@ -871,7 +878,8 @@ int worm::PASSINTERACTION(const int dir, const Diagram_type::iterator it) {
 
 
 
-int worm::GLUEWORM() {
+template <std::size_t ZC>
+int worm<ZC>::GLUEWORM() {
 #ifdef DEBUGMODE
   //print_conf(std::cout);
   cout << "# Welcome to GLUEWORM  : worm_at_stop : " << worm_at_stop << "sites : " << worm_head_it->link() << "\t" << worm_tail_it->link() << " times : " << worm_head_it->time() << "\t" << worm_tail_it->time() << "\n";
@@ -881,8 +889,8 @@ int worm::GLUEWORM() {
   if (worm_at_stop == 0) return impossible;
   if (worm_passes_nb_kink) return impossible;
   if (worm_tail_it->time() != worm_head_it->time()) return impossible;
-  Diagram_type::iterator it_lower = worm_head_it;
-  Diagram_type::iterator it_upper = worm_head_it;
+  diagram_iterator it_lower = worm_head_it;
+  diagram_iterator it_upper = worm_head_it;
   if (worm_at_stop == -1) {
     ++it_upper; if (it_upper == operator_string[isite].end()) it_upper = operator_string[isite].begin();
     if (!(it_upper == worm_tail_it)) return impossible;

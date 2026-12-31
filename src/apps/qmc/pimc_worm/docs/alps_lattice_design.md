@@ -1,8 +1,9 @@
 # pimc_worm on ALPS lattices: design notes
 
-Status: steps 1 and 4 of section 6 are implemented (`alps_lattice.hpp`,
+Status: steps 1, 3, 4 and 5 of section 6 are implemented (`alps_lattice.hpp`,
 `pimc_worm_alps`, `test/lattice_test.cpp`; couplings by site and bond type,
-`UNISYS` removed, section 3); the rest is a proposal. The
+`UNISYS` removed, section 3); step 2, one executable, is in progress there
+(2.1 done). The
 ALPS interfaces it names are those of ALPS 3.1.0.
 Feedback from the ALPS developers:
 the models (Bose-Hubbard, XXZ) stay hard-coded in `model.hpp`; the lattice
@@ -11,7 +12,7 @@ should come from the ALPS lattice library (`alps::graph_helper<>`).
 ## 1. What worm needs from a lattice today
 
 Everything goes through `lattice.hpp` and is copied into flat tables in the
-`worm` constructor (`worm.cpp`, around line 123):
+`worm` constructor (`worm.ipp`, around line 60):
 
 | Worm quantity | Today | Used for |
 |---|---|---|
@@ -62,12 +63,24 @@ for each bond b = (s, t):
 `ZC` must stay a compile-time constant: a runtime-sized `mAssoc` in every
 `Element` would cost an allocation or indirection per vertex. Options:
 
-- **A (recommended):** template `Element`/`worm` on `ZC`, instantiate a few
-  values (e.g. 2, 3, 4, 6, 8, 12) and dispatch at run time on the lattice's
-  maximum degree. One executable `pimc_worm` replaces the six per-lattice ones;
-  more compile time, same run-time cost as today.
+- **A (chosen, December 2026):** template `Element`/`worm` on `ZC`,
+  instantiate 2, 3, 4, 6, 8 and 12 and dispatch at run time to the smallest
+  that holds the lattice's maximum degree; a larger degree stops with an
+  error. One executable `pimc_worm` (and `pimc_worm_mpi`) replaces the
+  per-lattice ones at the same run-time cost. Each `ZC` is instantiated in a
+  translation unit of its own (`worm.instance.cpp`), so they compile in
+  parallel; whether the build then takes longer than today's seven
+  lattices is to be measured.
 - B: one CMake option `PIMC_WORM_ZCMAX`, with a run-time check that the
-  lattice's maximum degree fits.
+  lattice's maximum degree fits. This is what `pimc_worm_alps` does until A
+  is in place.
+
+A checkpoint stores `ZC` association slots per vertex (`worm.output.ipp`).
+The dispatch picks the same `ZC` again on restore, since the checkpoint
+carries the lattice. A checkpoint of another `ZC` (one of today's
+`pimc_worm_alps`, with `ZC = 6`) must be refused: `load` reads the rows with
+the stride `ZC + 5` and does not check it yet, so the dispatch (step 2.2 of
+section 6) adds that check.
 
 ### 2.3 Winding numbers
 
@@ -263,11 +276,21 @@ now plus one multiplication. A disordered system reads nothing extra.
 
 ## 4. Parameters and build
 
-- `Lx, Ly, Lz, pbcx, pbcy, pbcz` give way to `LATTICE`, `L`, `W`, `H` and the
-  boundary conditions of the lattice description. Worm's names map to ALPS
-  lattices as: `chain` -> `chain lattice`, `square` -> `square lattice`,
-  `cubic` -> `simple cubic lattice`, `ladder` -> `ladder`,
-  `triangular` -> `triangular lattice`, `honeycomb` -> `honeycomb lattice`.
+- The lattice is named only with ALPS names (decided December 2026):
+  `LATTICE` (or `GRAPH`), `L`, `W`, `H`, with the boundary conditions of the
+  lattice description. `Lx, Ly, Lz, pbcx, pbcy, pbcz` stop with an error that
+  names the replacement; worm's names stay for the couplings and run control.
+  There is no default lattice: today `pimc_worm_alps` runs a 4-site
+  `chain lattice` when an input names none, and a checkpoint of a
+  per-lattice program, which carries no `LATTICE`, would resume on it, so both
+  are refused. Worm's lattices are, in ALPS names: `chain` -> `chain lattice`
+  (`open chain lattice`), `square` -> `square lattice` (`open square
+  lattice`), `cubic` -> `simple cubic lattice` (`open simple cubic lattice`),
+  `ladder` -> `ladder`, `triangular` -> `triangular lattice`, `honeycomb` ->
+  `honeycomb lattice` (another torus for `L != W`, section 5a).
+- The shipped library has no open triangular or honeycomb lattice and no
+  lattice open in some directions only (apart from `ladder`); these need a
+  `LATTICE_LIBRARY` file. No test input uses them.
 - `PIMC_WORM_LATTICES` disappears (`PIMC_WORM_UNIFORM` already has); Eigen is no longer
   required.
 - The test parameter files are rewritten accordingly.
@@ -421,7 +444,31 @@ it must provide before the switch:
 1. Lattice adapter: build `nb`, `opposite_direction`, `bond_index`, winding
    table and distances from `graph_helper`, behind worm's current interface;
    keep `UNISYS` and one `ZC` per build. Validate (5.1, 5.2).
-2. `ZC` dispatch, one executable.
+2. `ZC` dispatch, one executable (2.2 A), in five commits, the per-lattice
+   programs kept until the ALPS path passes every test:
+   1. Template `Element`, the diagram and `worm` on `ZC`, the per-lattice
+      programs using `worm<LATTICE::zcmax>`; `define_parameters` and
+      `code_name` leave the template, as they run before `ZC` is known. The
+      seven programs give bit-identical results for the same seed, and the
+      `AVL`, `LIST_STACK`, `CWINDOW`, `MATSUBARA` and `DEBUG` builds compile.
+      Done: 15 seeded runs on the seven programs (Bose-Hubbard and XXZ on
+      every lattice) give identical results.
+   2. Run-time dispatch in `pimc_worm_alps`, through one helper shared by the
+      serial and MPI drivers and the tests; `PIMC_WORM_ZCMAX` goes. `load`
+      refuses a checkpoint whose rows were written with another `ZC`.
+   3. All ED inputs on ALPS lattices (`test/ed_test.cpp`): the cubic inputs
+      become `open simple cubic lattice`, `open_chain_test` uses
+      `open chain lattice`, an explicit flag per input says whether
+      correlations are measured, and honeycomb maps its reference entries
+      with the cell map of `lattice_test` (worm (x, y) is ALPS (-y, x + y));
+      `relNumbering` keeps the x-fastest order, so no reference is
+      regenerated. One lattice is timed before and after.
+   4. Switch over to `pimc_worm` and `pimc_worm_mpi`: the per-lattice
+      programs and `PIMC_WORM_LATTICES` go, `lattice.hpp` moves to `test/` as
+      the independent reference of `lattice_test` (the ED tests do not check
+      windings), and the inputs, tests, README, tutorials and CHANGELOG use
+      the ALPS names (section 4).
+   5. Eigen is dropped: the winding vector becomes a `std::array`.
 3. Correlation functions by basis pair and cell displacement; update
    `compare.py`. Done (section 2.4).
 4. Type-indexed coupling tables; remove `UNISYS`. Done.
@@ -429,10 +476,11 @@ it must provide before the switch:
 
 ## 7. Open questions
 
-- Both name sets are kept: `alps_input.hpp` translates the ALPS names
-  (`T`, `t`, `U`, `L`, ...) to `pimc_worm`'s (`beta`, `t_hop`, `U_on`, `Lx`, ...)
-  before the parameters are defined, so `.ini` files keep working and pyalps
-  input runs too. ALPS's `spin` model is XXZ with `Jzz = Jz`, `Jpm = -Jxy`
+- Both name sets are kept for the model and the run: `alps_input.hpp`
+  translates the ALPS names (`T`, `t`, `U`, ...) to `pimc_worm`'s (`beta`,
+  `t_hop`, `U_on`, ...) before the parameters are defined, so `.ini` files
+  keep working and pyalps input runs too. The lattice will be named with ALPS
+  names only, once there is one executable (section 4). ALPS's `spin` model is XXZ with `Jzz = Jz`, `Jpm = -Jxy`
   (its exchange term is `Jxy (S+S- + h.c.)/2`), the same field sign
   (`-h Sz`) and `nmax = 2 local_S`, checked against ED for spin 1 on a typed
   graph. An antiferromagnetic `Jxy` is taken through the gauge of section 3
@@ -447,7 +495,7 @@ it must provide before the switch:
   keeps the parameters' value. The text is copied into the parameter
   `disorder` at the start, so checkpoints and output carry the realization.
   Checked against ED on the typed kite, per site.
-- `ZC` dispatch (A) or a single compile option (B)?
+- `ZC` dispatch (A) or a single compile option (B)? Decided: A (section 2.2).
 - Single-reference `DensDens_CorrFun` or an average over pairs? Decided: the
   snapshot from the sites of one cell on clean lattices, the average over all
   pairs with a disorder file (section 2.4).

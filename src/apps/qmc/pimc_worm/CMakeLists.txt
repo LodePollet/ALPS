@@ -55,7 +55,7 @@ foreach(lattice IN LISTS PIMC_WORM_LATTICES)
     message(FATAL_ERROR "Unknown pimc_worm lattice ${lattice}")
   endif()
   set(impl pimc_worm_${lattice}_impl)
-  add_library(${impl} STATIC worm.cpp worm.update.cpp worm.output.cpp)
+  add_library(${impl} STATIC worm.instance.cpp worm.parameters.cpp)
   if(lattice STREQUAL "alps")
     target_compile_definitions(${impl} PUBLIC LATTICE=alps_lattice PIMC_WORM_ALPS_LATTICE
       PIMC_WORM_ZCMAX=${PIMC_WORM_ZCMAX} ${_pimc_worm_definitions})

@@ -27,28 +27,28 @@ int main(int argc, char** argv) {
         bool reset_statistics_flag = std::any_of(argv + 1, argv + argc,
             [](const char* a) { return std::string(a) == "--reset-statistics"; });
 
-        std::cout << "# " << worm::code_name() << std::endl;
+        std::cout << "# " << worm<LATTICE::zcmax>::code_name() << std::endl;
         print_copyright(std::cout);
 
         // Creates the parameters for the simulation, also from a pyalps
         // input file and with ALPS parameter names (alps_input.hpp)
         std::cout << "# Initializing parameters..." << std::endl;
         pimc_worm_input::command_line cl(argc, argv);
-        alps::parameters_type<worm>::type parameters(cl.argc(), cl.argv(), "/parameters");
+        alps::parameters_type<worm<LATTICE::zcmax>>::type parameters(cl.argc(), cl.argv(), "/parameters");
         pimc_worm_input::supply_input_file(parameters, cl.input_file());
         if (!parameters.is_restored()) {
             pimc_worm_input::supply_alps_names<LATTICE>(parameters);
         }
 
         // Define parameters BEFORE parsing
-        worm::define_parameters(parameters);
+        worm<LATTICE::zcmax>::define_parameters(parameters);
         
         if (parameters.help_requested(std::cout)) {
             return 0;  // Use return instead of exit
         }
 
         std::cout << "# Constructing worm..." << std::endl;
-        worm sim(parameters);
+        worm<LATTICE::zcmax> sim(parameters);
 
         // Get checkpoint and output files EXPLICITLY
         std::string checkpoint_file = parameters["checkpoint"].as<std::string>();
@@ -102,7 +102,7 @@ int main(int argc, char** argv) {
         }
 
         // Collect and save results
-        alps::results_type<worm>::type results = alps::collect_results(sim);
+        alps::results_type<worm<LATTICE::zcmax>>::type results = alps::collect_results(sim);
 
         std::cout << "# Result:" << std::endl;
         std::cout << results << std::endl;

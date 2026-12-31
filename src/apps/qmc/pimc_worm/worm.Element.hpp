@@ -25,13 +25,19 @@
 #include "lattice.hpp"
 #include "model.hpp"
 
-class Element;  // forward declaration
+#include <cstddef>
+
+// ZC is the largest number of neighbors of a site (worm.hpp).
+template <std::size_t ZC> class Element;  // forward declaration
 
 #if defined DSTRUC_AVL
 #include "avl_tree.hpp"
 
-class AVL_diagram : public AVL::tree<Element> {
+template <std::size_t ZC>
+class AVL_diagram : public AVL::tree<Element<ZC>> {
 public:
+    using typename AVL::tree<Element<ZC>>::iterator;
+    using typename AVL::tree<Element<ZC>>::const_iterator;
 
     
     static void print_name(std::ostream& os) {
@@ -39,23 +45,29 @@ public:
 
     }
 
-    using AVL::tree<Element>::insert;
-    inline iterator insert(const_iterator pos, const Element& v) {
+    using AVL::tree<Element<ZC>>::insert;
+    inline iterator insert(const_iterator pos, const Element<ZC>& v) {
         return insert(v);
     }
-    inline iterator insert(const_iterator pos, Element&& v) {
+    inline iterator insert(const_iterator pos, Element<ZC>&& v) {
         return insert(std::move(v));
     }
 };
 
-typedef AVL_diagram Diagram_type;
+template <std::size_t ZC> using Diagram_type = AVL_diagram<ZC>;
 
 
 #elif defined DSTRUC_LIST
 #include <list>
 
-class list_diagram : public std::list<Element > {
+template <std::size_t ZC>
+class list_diagram : public std::list<Element<ZC>> {
 public:
+    using typename std::list<Element<ZC>>::iterator;
+    using typename std::list<Element<ZC>>::const_iterator;
+    using std::list<Element<ZC>>::size;
+    using std::list<Element<ZC>>::begin;
+    using std::list<Element<ZC>>::end;
 
     
     static void print_name(std::ostream& os) {
@@ -80,12 +92,13 @@ public:
     }
 };
 
-typedef list_diagram Diagram_type;
+template <std::size_t ZC> using Diagram_type = list_diagram<ZC>;
 
 #elif defined DSTRUC_LIST_STACK
 #include "list_stack.hpp"
 
-class list_stack_diagram : public list_stack<Element> {
+template <std::size_t ZC>
+class list_stack_diagram : public list_stack<Element<ZC>> {
 public:
 
     static void print_name(std::ostream& os) {
@@ -93,21 +106,22 @@ public:
     }
 };
 
-typedef list_stack_diagram Diagram_type;
+template <std::size_t ZC> using Diagram_type = list_stack_diagram<ZC>;
 #endif
 
 
 
+template <std::size_t ZC>
 class Element
 {
  public:
     using StateType = model::StateType;
     using SiteIndex = LATTICE::Base::SiteIndex;
-    static const size_t ZC = LATTICE::zcmax;
+    using iterator = typename Diagram_type<ZC>::iterator;
 
   Element() {};
   Element(const StateType n0, const StateType n1, const SiteIndex s0, 
-          const double t, const int color, const Diagram_type::iterator v[]) {
+          const double t, const int color, const iterator v[]) {
     mTime = t;
     mBefore = n0;
     mAfter = n1;
@@ -131,7 +145,7 @@ class Element
     mColor = col;
   }
   void init(const StateType n0, const StateType n1, const SiteIndex s0, 
-            const double t, const int col, Diagram_type::iterator v[] ) {
+            const double t, const int col, iterator v[] ) {
     mTime = t;
     mBefore = n0;
     mAfter = n1;
@@ -196,7 +210,7 @@ class Element
   void after(const StateType n) {mAfter = n;};
   void link(const SiteIndex l)  { mLink = l;}
   void color(const int col) {mColor = col;}
-  void assoc(const Diagram_type::iterator   v[ZC]) {
+  void assoc(const iterator   v[ZC]) {
     for (size_t i = 0; i < ZC; i++) mAssoc[i] = v[i];
   }
 
@@ -212,9 +226,9 @@ class Element
   }
 
 
-  Diagram_type::iterator get_assoc(SiteIndex s) { return mAssoc[s];}
+  iterator get_assoc(SiteIndex s) { return mAssoc[s];}
   double get_assoc_time(SiteIndex s) const {return mAssoc[s]->time();}
-  void set_assoc(const SiteIndex j, const Diagram_type::iterator v) {
+  void set_assoc(const SiteIndex j, const iterator v) {
     mAssoc[j] = v;
   }
 
@@ -224,7 +238,7 @@ class Element
   StateType mAfter;      // occupation on the site after the interaction
   SiteIndex mLink;   // site to which element is linked
   int mColor;      // (1) boson interaction (-1) boson worm (0) dummy etc
-  Diagram_type::iterator mAssoc[ZC];   // associations; i.e. iterator to the kink on nb sites that are equal or just greater in time
+  iterator mAssoc[ZC];   // associations; i.e. iterator to the kink on nb sites that are equal or just greater in time
 };
 
 

@@ -13,20 +13,21 @@
 
 #include <algorithm>
 
-void worm::print_params(std::ostream& os) const {
+template <std::size_t ZC>
+void worm<ZC>::print_params(std::ostream& os) const {
 #ifdef CAN_WINDOW
   os << "# config : CWINDOW                                  : yes\n";
 #else
   os << "# config : CWINDOW                                  : no\n";
 #endif
-  Diagram_type::print_name(os);
+  Diagram::print_name(os);
   os << "# run time limit                                    : " << runtimelimit << "\n";
   os << "# statistics were force-reset on restore             : " << reset_statistics << "\n";
   os << "# maximum number of sweeps                          : " << total_sweeps << "\n";
   os << "# maximum number of sweeps for thermalization       : " << thermalization_sweeps << "\n";
   os << "# inverse temperature                               : " << beta << "\n";
   os << "# canonical measurement value                       : " << canonical << "\n";
-  os << "# random number seed                                : " << parameters["seed"].as<size_t>() << "\n";
+  os << "# random number seed                                : " << parameters["seed"].template as<size_t>() << "\n";
   os << "# Ntest                                             : " << Ntest<< "\n";
   os << "# Nsave                                             : " << Nsave<< "\n";
   os << "# Nmeasure O(1)                                     : " << Nmeasure << "\n";
@@ -53,7 +54,7 @@ void worm::print_params(std::ostream& os) const {
     os << "# WARNING: Density_Matrix and DensDens_CorrFun are not measured: they need a lattice periodic in "
           "every direction, and this one " << (MyLatt->get_dim() == 0 ? "is a graph" : "has open directions") << "\n";
   if (disordered) {
-    os << "# couplings from disorder_file " << parameters["disorder_file"].as<std::string>() << " : "
+    os << "# couplings from disorder_file " << parameters["disorder_file"].template as<std::string>() << " : "
        << disordered_sites << (disordered_sites == 1 ? " site, " : " sites, ") << disordered_bonds << (disordered_bonds == 1 ? " bond" : " bonds") << " (the others as above)\n";
     os << "# WARNING: with disorder_file, " << (corr_measured ? "Density_Matrix and DensDens_CorrFun are averaged "
           "over translations (over all pairs of sites in a class), and " : "") << "the Green functions are not measured\n";
@@ -61,7 +62,8 @@ void worm::print_params(std::ostream& os) const {
 }
 
 
-boost::multi_array<double,2> worm::serialize_op_string() const {
+template <std::size_t ZC>
+boost::multi_array<double,2> worm<ZC>::serialize_op_string() const {
   size_t maxsize = 0;
   for (auto const& vertexlist : operator_string){
     if (vertexlist.size() > maxsize)
@@ -91,7 +93,8 @@ boost::multi_array<double,2> worm::serialize_op_string() const {
 }
 
 
-void worm::save(alps::hdf5::archive & ar) const {
+template <std::size_t ZC>
+void worm<ZC>::save(alps::hdf5::archive & ar) const {
   // Most of the save logic is already implemented in the base class
   alps::mcbase::save(ar);
 
@@ -134,7 +137,8 @@ void worm::save(alps::hdf5::archive & ar) const {
 }
 
 
-void worm::load(alps::hdf5::archive & ar) {
+template <std::size_t ZC>
+void worm<ZC>::load(alps::hdf5::archive & ar) {
   alps::mcbase::load(ar);
 
   worm_diag = true;
@@ -145,8 +149,8 @@ void worm::load(alps::hdf5::archive & ar) {
   worm_meas_densmat = false;
 
 
-  auto find_elem = [&](Diagram_type::iterator begin, Diagram_type::iterator end, 
-                       double findTime) -> Diagram_type::iterator
+  auto find_elem = [&](diagram_iterator begin, diagram_iterator end, 
+                       double findTime) -> diagram_iterator
   {
     for(auto it = begin; it != end; ++it) {
         //if (it->time() == findTime)
@@ -194,7 +198,7 @@ void worm::load(alps::hdf5::archive & ar) {
 
   operator_string.clear();
   for (auto const& row : op_string_arr){
-    Diagram_type vertexlist;
+    Diagram vertexlist;
     auto col_it = row.begin() + 1;
     auto end = col_it + *row.begin() * (zcmax + 5);
     while (col_it != end) {
@@ -203,7 +207,7 @@ void worm::load(alps::hdf5::archive & ar) {
       auto link = SiteIndex(*(col_it++));
       auto time = *(col_it++);
       auto color = int(*(col_it++));
-      vertexlist.insert(vertexlist.end(), Element(before, after, link, time, color));
+      vertexlist.insert(vertexlist.end(), Element_t(before, after, link, time, color));
       col_it += zcmax;
     }
     operator_string.push_back(vertexlist);
@@ -271,13 +275,14 @@ void worm::load(alps::hdf5::archive & ar) {
   // force_reset_statistics() explicitly after load() returns, if given.
 }
 
-void worm::print_conf(std::ostream& os) const {
+template <std::size_t ZC>
+void worm<ZC>::print_conf(std::ostream& os) const {
   os << "\n\n Printing operator string" << std::setprecision(16);
   for (SiteType i = 0; i < Nsites; i++) {
     os << "\nSite : " << i;
     int n = operator_string[i].size();
     int ii = 0;
-    for (Diagram_type::const_iterator it = operator_string[i].begin(); it != operator_string[i].end(); ++it, ++ii) {
+    for (diagram_const_iterator it = operator_string[i].begin(); it != operator_string[i].end(); ++it, ++ii) {
       it->print();
       if (ii >= n) {
         os << "\n Error with list!\n";
@@ -292,7 +297,8 @@ void worm::print_conf(std::ostream& os) const {
 }
 
 
-void worm::print_update_statistics(std::ostream& os) const {
+template <std::size_t ZC>
+void worm<ZC>::print_update_statistics(std::ostream& os) const {
   std::vector<string> name;
   os << setprecision(10);
   name.push_back("INSERT WORM       ");

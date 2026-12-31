@@ -127,11 +127,11 @@ alps::params typed_kite_parameters(std::filesystem::path const& library, std::ve
     args a(v);
     alps::params p(a.argc(), a.argv());
     pimc_worm_input::supply_alps_names<alps_lattice>(p);
-    worm::define_parameters(p);
+    worm<LATTICE::zcmax>::define_parameters(p);
     return p;
 }
 
-std::string printed_parameters(worm const& sim) {
+std::string printed_parameters(worm<LATTICE::zcmax> const& sim) {
     std::ostringstream os;
     sim.print_params(os);
     return os.str();
@@ -184,10 +184,10 @@ TEST(Graph, SoftCoreBosonsAgreeWithExactDiagonalization) {
             "--thermalization=100000", "--sweeps=2000000", "--runtimelimit=600", "--seed=2026",
             "--Ntest=1000000", "--Nsave=1000000000000"});  // no periodic checkpoints
     alps::params parameters(a.argc(), a.argv());
-    worm::define_parameters(parameters);
+    worm<LATTICE::zcmax>::define_parameters(parameters);
     ASSERT_FALSE(parameters.has_missing());
 
-    worm sim(parameters);
+    worm<LATTICE::zcmax> sim(parameters);
     sim.initialize();
     sim.run(alps::stop_callback(size_t(parameters["runtimelimit"])));
     ASSERT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
@@ -227,7 +227,7 @@ TEST(Graph, TypedCouplingsAgreeWithExactDiagonalization) {
     alps::params parameters = typed_kite_parameters(library);
     ASSERT_FALSE(parameters.has_missing());
 
-    worm sim(parameters);
+    worm<LATTICE::zcmax> sim(parameters);
     sim.initialize();
     sim.run(alps::stop_callback(size_t(parameters["runtimelimit"])));
     ASSERT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
@@ -253,8 +253,8 @@ TEST(Graph, TypedCouplingsAgreeWithExactDiagonalization) {
     args r({"pimc_worm_graph_test", clone});
     alps::params restored(r.argc(), r.argv(), "/parameters");
     ASSERT_TRUE(restored.is_restored());
-    worm::define_parameters(restored);
-    worm resumed(restored);
+    worm<LATTICE::zcmax>::define_parameters(restored);
+    worm<LATTICE::zcmax> resumed(restored);
     EXPECT_EQ(printed_parameters(resumed), printed_parameters(sim));
     EXPECT_NE(printed_parameters(sim).find("t_hop (bond type 1)                       : 0.2"), std::string::npos)
         << printed_parameters(sim);
@@ -268,7 +268,7 @@ TEST(Graph, ImpossibleTypedCouplingsAreRefused) {
     auto refused = [&](std::vector<std::string> const& extra, std::string const& message) {
         try {
             alps::params p = typed_kite_parameters(library, extra);
-            worm sim(p);
+            worm<LATTICE::zcmax> sim(p);
             ADD_FAILURE() << extra.front() << " was accepted";
         }
         catch (std::runtime_error const& e) {
@@ -299,10 +299,10 @@ alps::accumulators::result_set run_against_exact(std::vector<std::string> input,
     args a(input);
     alps::params parameters(a.argc(), a.argv());
     pimc_worm_input::supply_alps_names<alps_lattice>(parameters);
-    worm::define_parameters(parameters);
+    worm<LATTICE::zcmax>::define_parameters(parameters);
     EXPECT_FALSE(parameters.has_missing());
 
-    worm sim(parameters);
+    worm<LATTICE::zcmax> sim(parameters);
     sim.initialize();
     sim.run(alps::stop_callback(size_t(parameters["runtimelimit"])));
     EXPECT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
@@ -404,7 +404,7 @@ TEST(Graph, DisorderFileAgreesWithExactDiagonalization) {
     alps::params parameters = typed_kite_parameters(library, {"--disorder_file=" + file.string()});
     ASSERT_FALSE(parameters.has_missing());
 
-    worm sim(parameters);
+    worm<LATTICE::zcmax> sim(parameters);
     sim.initialize();
     sim.run(alps::stop_callback(size_t(parameters["runtimelimit"])));
     ASSERT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
@@ -438,8 +438,8 @@ TEST(Graph, DisorderFileAgreesWithExactDiagonalization) {
     args r({"pimc_worm_graph_test", clone});
     alps::params restored(r.argc(), r.argv(), "/parameters");
     ASSERT_TRUE(restored.is_restored());
-    worm::define_parameters(restored);
-    worm resumed(restored);
+    worm<LATTICE::zcmax>::define_parameters(restored);
+    worm<LATTICE::zcmax> resumed(restored);
     EXPECT_EQ(printed_parameters(resumed), printed_parameters(sim));
     EXPECT_EQ(restored["disorder"].as<std::string>(), parameters["disorder"].as<std::string>());
     std::filesystem::remove_all(dir);
@@ -518,7 +518,7 @@ TEST(Graph, ImpossibleDisorderFileIsRefused) {
         std::ofstream(file) << text;
         try {
             alps::params p = typed_kite_parameters(library, {"--disorder_file=" + file.string()});
-            worm sim(p);
+            worm<LATTICE::zcmax> sim(p);
             ADD_FAILURE() << text << " was accepted";
         }
         catch (std::runtime_error const& e) {

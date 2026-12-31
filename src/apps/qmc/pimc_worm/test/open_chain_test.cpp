@@ -53,10 +53,10 @@ TEST(OpenChain, SoftCoreBosonsAgreeWithExactDiagonalization) {
             "--thermalization=100000", "--sweeps=3000000", "--runtimelimit=600", "--seed=2026",
             "--Ntest=1000000", "--Nsave=1000000000000"});  // no checkpoint files
     alps::params parameters(a.argc(), a.argv());
-    worm::define_parameters(parameters);
+    worm<LATTICE::zcmax>::define_parameters(parameters);
     ASSERT_FALSE(parameters.has_missing());
 
-    worm sim(parameters);
+    worm<LATTICE::zcmax> sim(parameters);
     sim.initialize();
     sim.run(alps::stop_callback(size_t(parameters["runtimelimit"])));
     ASSERT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
@@ -95,10 +95,10 @@ TEST(PeriodicChain, DensityMatrixAgreesWithExactDiagonalization) {
             "--thermalization=100000", "--sweeps=2000000", "--Nmeasure2=20", "--runtimelimit=600",
             "--seed=2027", "--Ntest=1000000", "--Nsave=1000000000000"});  // no checkpoint files
     alps::params parameters(a.argc(), a.argv());
-    worm::define_parameters(parameters);
+    worm<LATTICE::zcmax>::define_parameters(parameters);
     ASSERT_FALSE(parameters.has_missing());
 
-    worm sim(parameters);
+    worm<LATTICE::zcmax> sim(parameters);
     sim.initialize();
     sim.run(alps::stop_callback(size_t(parameters["runtimelimit"])));
     ASSERT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";

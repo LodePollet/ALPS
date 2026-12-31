@@ -14,84 +14,15 @@
 #include <cmath>
 #include <set>
 
-#include <alps/params/convenience_params.hpp>
 
 #include <numeric>
-
-std::string worm::code_name() {
-    return "Simulation of the Bose-Hubbard or the XXZ model with the worm algorithm";
-}
-
-// Defines the parameters for the worm simulation
-void worm::define_parameters(parameters_type & parameters) {
-    // If the parameters are restored, they are already defined
-    if (parameters.is_restored()) {
-        return;
-    }
-    
-    // Adds the parameters of the base class
-    alps::mcbase::define_parameters(parameters);
-    // Adds the convenience parameters (for save/load)
-    // followed by the worm specific parameters
-    alps::define_convenience_parameters(parameters)
-        .description(worm::code_name())
-        .define<size_t>("runtimelimit",         60,      "run time limit in seconds")
-        .define<double>("beta",                 1.0,     "inverse temperature")
-        .define<int>("sweeps",                  1000,    "maximum number of sweeps")
-        .define<int>("thermalization",          200,     "number of sweeps for thermalization")
-        .define<size_t>("seed",                 91,      "seed for random number generation")
-        .define<double>("E_off",                1.0,     "energy offset (technical parameter in move update")
-        .define<double>("C_worm",               2.0,     "weight factor of worm configurations vs diagonal configurations (technical parameter in insertworm/glueworm updates")
-        .define<int>("canonical",               -1,       "-1 for grand-canonical measurement; a positive number indicates the canonical measurement at this value")
-        .define<unsigned long>("Ntest",         10000,    "test configuration after this number of updates "  )
-        .define<unsigned long>("Nsave",         100000,   "save configuration after this number of updates"   )
-        .define<size_t>("Nmeasure",             1,        "measure O(1) observables after this number of updates"   )
-        .define<size_t>("Nmeasure2",            1,        "measure O(N) observables after this number of updates"   )
-        .define<double>("p_insertworm",         1.0,      "update probability to insert worm in diagonal configuration")
-        .define<double>("p_moveworm",           0.3,      "update probability to move worm head around")
-        .define<double>("p_insertkink",         0.2,      "update probability to insert kink at position of worm head")
-        .define<double>("p_deletekink",         0.2,      "update probability tp remove kink at position of worm head")
-        .define<double>("p_glueworm",           0.3,      "update_probability to glue worm head and tail together and go back to diagonal configuration")
-        .define<double>("dtol_scale",           1.0,      "multiplier applied to the automatically computed floating-point time tolerance dtol (increase to mitigate rare chronology round-off errors)");
-
-  
-  
-  LATTICE::Base::define_parameters(parameters);
-  model::define_parameters(parameters);
-
-  // The file is read once, at the start: its text is kept as a parameter, so
-  // the run and its checkpoint keep the couplings even if the file changes.
-  if (parameters.supplied("disorder"))
-    throw std::runtime_error("disorder is set from disorder_file; give disorder_file");
-  parameters.define<std::string>("disorder_file", "", "text file with the couplings of single sites and bonds")
-            .define<std::string>("disorder", "", "the contents of disorder_file at the start of the run");
-  if (!parameters["disorder_file"].as<std::string>().empty())
-    parameters["disorder"] = pimc_worm_disorder::read_file(parameters["disorder_file"].as<std::string>());
-
-#ifdef MATSUBARA_MEAS
-  parameters.define<size_t>("Nfreq", 0, "number of non-negative bosonic Matsubara frequencies n for G(k,omega_n); 0 disables measurement");
-  parameters.define<size_t>("Ntau_bins", 0, "number of imaginary-time bins over [0,beta) for the direct binned G(k=0,tau) diagnostic; 0 disables measurement");
-#endif
-
-  std::string ModelClassifierName = parameters["model"].as<std::string>();
-  if ( ModelClassifierName == "BoseHubbard" ) {
-    BoseHubbard::define_custom_model_parameters(parameters);
-  }
-  else if ( ModelClassifierName == "XXZ" ) {
-    XXZ::define_custom_model_parameters(parameters);
-  }
-  else {
-    throw std::runtime_error("Invalid Model \"" + ModelClassifierName + "\"");
-  }
-
-}
-
 
 // Creates a new simulation.
 // We always need the parameters and the seed as we need to pass it to
 // the alps::mcbase constructor. We also initialize our internal state,
 // mainly using values from the parameters.
-worm::worm(parameters_type const & parameters, std::size_t seed_offset) : alps::mcbase(parameters, seed_offset)
+template <std::size_t ZC>
+worm<ZC>::worm(parameters_type const & parameters, std::size_t seed_offset) : alps::mcbase(parameters, seed_offset)
     , sweeps(0)
     , thermalization_sweeps(int(parameters["thermalization"]))
     , total_sweeps(parameters["sweeps"])
@@ -311,13 +242,15 @@ worm::worm(parameters_type const & parameters, std::size_t seed_offset) : alps::
 
 
 
-void worm::initialize_update_prob() {
+template <std::size_t ZC>
+void worm<ZC>::initialize_update_prob() {
   initialize_update_prob(insertworm, moveworm);
   initialize_update_prob(moveworm, update_count);
 }
 
 
-void worm::initialize_update_prob(update_tag begin, update_tag end) {
+template <std::size_t ZC>
+void worm<ZC>::initialize_update_prob(update_tag begin, update_tag end) {
   double norm = 0.;
   for (size_t upd = begin; upd < end; ++upd) {
     if (parameters.defined("p_" + update_names[upd])) {
@@ -350,7 +283,8 @@ void worm::initialize_update_prob(update_tag begin, update_tag end) {
 
 
 
-void worm::initialize() {
+template <std::size_t ZC>
+void worm<ZC>::initialize() {
   worm_diag = true;
   worm_at_stop = 0;
   worm_passes_nb_kink = 0;
@@ -385,7 +319,7 @@ void worm::initialize() {
   //Fictitious site at the end (index -1) for empty associations
   //only used for non-uniform coordination number
   dummy_it[Nsites] = (operator_string[Nsites].insert(operator_string[Nsites].end(), 
-                                Element(0, 0, -1, beta, 0)));
+                                Element_t(0, 0, -1, beta, 0)));
   //Assoc is set to dummy_it.end()-1 (i.e. the fictitious site) if neighbor along direction index j doesn't exist
   for (SiteIndex i = 0; i < Nsites; i++) {
     for (size_t j = 0; j < zcmax; j++) {
@@ -413,7 +347,8 @@ void worm::initialize() {
 }
 
 
-void worm::measure() {
+template <std::size_t ZC>
+void worm<ZC>::measure() {
   ++sweeps;
   if (sweeps < thermalization_sweeps) return;
   if (sweeps == thermalization_sweeps) {
@@ -487,7 +422,8 @@ void worm::measure() {
   }
 }
 
-void worm::force_reset_statistics() {
+template <std::size_t ZC>
+void worm<ZC>::force_reset_statistics() {
   if (sweeps > thermalization_sweeps) {
     for (size_t i=0; i < counter.size(); i++) counter[i] = 0;
     reset(measurements["Total_Energy"]);
@@ -592,20 +528,23 @@ static void fft2d(std::vector<std::complex<double>>& data, size_t Lx, size_t Ly)
 
 // Translation-invariant estimators (the Green functions) need a single-site
 // unit cell, no disorder and a lattice periodic in every direction.
-bool worm::periodic_bravais() const {
+template <std::size_t ZC>
+bool worm<ZC>::periodic_bravais() const {
   if (disordered) return false;  // couplings of single sites or bonds break translation symmetry
   return MyLatt->get_nbasis() == 1 && periodic_lattice();
 }
 
 // Lattices periodic in every direction, not a graph.
-bool worm::periodic_lattice() const {
+template <std::size_t ZC>
+bool worm<ZC>::periodic_lattice() const {
   if (MyLatt->get_dim() == 0) return false;
   for (size_t d = 0; d < MyLatt->get_dim(); ++d)
     if (!MyLatt->is_periodic(d)) return false;
   return true;
 }
 
-void worm::measure_corrfun() {
+template <std::size_t ZC>
+void worm<ZC>::measure_corrfun() {
   // The density of every site, on any lattice.
   vector<double> dens_distr(Nsites);
   for (auto i=0; i < Nsites; i++) dens_distr[i] = state_eval[dummy_it[i]->before()];
@@ -682,11 +621,12 @@ void worm::measure_corrfun() {
 // Overrides site_c and bond_c with the couplings of the parameter
 // `disorder`, the text of disorder_file. A bond line sets both of the bond's
 // neighbor slots.
-void worm::set_disorder() {
+template <std::size_t ZC>
+void worm<ZC>::set_disorder() {
   if (!parameters.exists("disorder")) return;  // a checkpoint from before disorder_file
-  std::string const text = parameters["disorder"].as<std::string>();
-  if (text.empty() && parameters["disorder_file"].as<std::string>().empty()) return;
-  std::string const name = "disorder_file " + parameters["disorder_file"].as<std::string>();
+  std::string const text = parameters["disorder"].template as<std::string>();
+  if (text.empty() && parameters["disorder_file"].template as<std::string>().empty()) return;
+  std::string const name = "disorder_file " + parameters["disorder_file"].template as<std::string>();
   auto const values = pimc_worm_disorder::parse(text, name, Nsites, MyModel->site_coupling_names(),
                                                 MyModel->bond_coupling_names());
   for (auto const& site : values.sites)
@@ -724,7 +664,8 @@ void worm::set_disorder() {
 // couplings have a negative product (antiferromagnetic exchange on a
 // triangle, or on a periodic chain of odd length) cannot be signed: that is a
 // sign problem, and it is refused.
-void worm::set_gauge() {
+template <std::size_t ZC>
+void worm<ZC>::set_gauge() {
   gauge_sign.assign(Nsites, 0);
   for (SiteIndex root = 0; root < Nsites; ++root) {
     if (gauge_sign[root]) continue;
@@ -754,7 +695,8 @@ void worm::set_gauge() {
     for (size_t d = 0; d < zcmax; ++d) bond_c[s][d].offdiag = std::abs(bond_c[s][d].offdiag);
 }
 
-void worm::measure_density_matrix() {
+template <std::size_t ZC>
+void worm<ZC>::measure_density_matrix() {
   if (!corr_measured) return;
   size_t const dd = corr_class(worm_head_it->link(), worm_tail_it->link());
   if (worm_head_it->link() != worm_tail_it->link()) {
@@ -780,7 +722,8 @@ void worm::measure_density_matrix() {
 }
 
 #ifdef MATSUBARA_MEAS
-void worm::measure_Gktau() {
+template <std::size_t ZC>
+void worm<ZC>::measure_Gktau() {
   if (Nfreq == 0) return;
   if (!periodic_bravais()) return;
   // r = r_tail - r_head, consistent with measure_density_matrix convention
@@ -801,7 +744,8 @@ void worm::measure_Gktau() {
   }
 }
 
-void worm::measure_G0tau() {
+template <std::size_t ZC>
+void worm<ZC>::measure_G0tau() {
   if (Ntau_bins == 0) return;
   if (!periodic_bravais()) return;
   // Direct G(k=0,tau) estimator: sum over all r with equal weight (no
@@ -820,7 +764,8 @@ void worm::measure_G0tau() {
 
 
 // Returns a number between 0.0 and 1.0 with the completion percentage
-double worm::fraction_completed() const {
+template <std::size_t ZC>
+double worm<ZC>::fraction_completed() const {
   if ( sweeps > thermalization_sweeps && (sweeps - thermalization_sweeps) % (total_sweeps/10) == 0) {
     std::cout << "# Fraction completed : " << (sweeps - thermalization_sweeps) << "/" << total_sweeps << std::endl;
   }
@@ -829,9 +774,10 @@ double worm::fraction_completed() const {
 
 
 
-void worm::test_conf() {
+template <std::size_t ZC>
+void worm<ZC>::test_conf() {
   for (SiteIndex i = 0; i < Nsites; i++) {
-    for (Diagram_type::iterator it = operator_string[i].begin(); it != operator_string[i].end(); ++it) {
+    for (diagram_iterator it = operator_string[i].begin(); it != operator_string[i].end(); ++it) {
       if (MyModel->range_fail(it->before() )) {
         cerr << "\n# TEST_CONF :  Error with density  (before) << " << i << "\t" << it->time() << "\t" << it->before() << "\t" << it->after() << "\n";
         throw exception();
@@ -840,7 +786,7 @@ void worm::test_conf() {
         cerr << "\n# TEST_CONF : Error with density  (after) << " << i << "\t" << it->time() << "\t" << it->before() << "\t" << it->after() << "\n";
         throw exception();
       }
-      Diagram_type::iterator itn = it;
+      diagram_iterator itn = it;
       ++itn; if (itn == operator_string[i].end()) itn = operator_string[i].begin();
       if ( (it->after() == it->before()) && (it->color() != 0)) {
         cerr << "\n# TEST_CONF : error in configuration (before==after) on site  " << i << endl;
@@ -911,7 +857,7 @@ void worm::test_conf() {
             cerr << "\n# TEST_CONF : assoc has earlier time than current link for current link on site " << i << " at time " << it->time() << " and nb " <<j << endl;
             throw exception();
           }
-          Diagram_type::iterator itp = it->get_assoc(j);
+          diagram_iterator itp = it->get_assoc(j);
           SiteIndex adj_site = nb[i][j];
           if (itp == operator_string[adj_site].begin()) itp = operator_string[adj_site].end();
           --itp;
@@ -940,7 +886,7 @@ void worm::test_conf() {
     }
   }
   if ( (worm_at_stop == +1)  && (!worm_passes_nb_kink) && (!worm_meas_densmat) ) {
-    Diagram_type::iterator itp = worm_head_it;
+    diagram_iterator itp = worm_head_it;
     if (itp == operator_string[worm_head_it->link()].begin()) itp = operator_string[worm_head_it->link()].end();
     --itp;
     if ( ! ( (itp->time() == worm_head_it->time()) || ( fabs(itp->time()-beta + worm_head_it->time()) < 10*dtol ) ) )  {
@@ -949,7 +895,7 @@ void worm::test_conf() {
     }
   }
   if ( (worm_at_stop == -1) && (!worm_passes_nb_kink) && (!worm_meas_densmat) ) {
-    Diagram_type::iterator itn = worm_head_it;
+    diagram_iterator itn = worm_head_it;
     ++itn;
     if (itn == operator_string[worm_head_it->link()].end()) itn = operator_string[worm_head_it->link()].begin();
     if (itn->time() != worm_head_it->time()) {
@@ -969,7 +915,7 @@ void worm::test_conf() {
     bool b = false;
     for (size_t const& j : zc[worm_head_it->link()]) {
       SiteIndex adj_site = nb[worm_head_it->link()][j];
-      for (Diagram_type::iterator it = operator_string[adj_site].begin(); it != operator_string[adj_site].end(); ++it) if (it->time() == worm_head_it->time()) b = true;
+      for (diagram_iterator it = operator_string[adj_site].begin(); it != operator_string[adj_site].end(); ++it) if (it->time() == worm_head_it->time()) b = true;
     }
     if (!b) {
       cerr << "\n# TEST_CONF : worm_passes_nb_kink is set but none is found; worm head time and site : " << worm_head_it->time() << "\t" << worm_head_it->link() << endl;
@@ -990,12 +936,13 @@ void worm::test_conf() {
   
 
 
-double worm::calc_potential_energy_loc() {
+template <std::size_t ZC>
+double worm<ZC>::calc_potential_energy_loc() {
   double En = 0.;
   double dt = 0.;
   for (int isite = 0; isite < Nsites; isite++) {
     double t_old = 0.;
-    Diagram_type::iterator it1 = operator_string[isite].begin();
+    diagram_iterator it1 = operator_string[isite].begin();
     int n1 = it1->before();
     for (;;) {
       dt = it1->time() - t_old;
@@ -1010,15 +957,16 @@ double worm::calc_potential_energy_loc() {
   return (En / beta );
 }
 
-double worm::calc_potential_energy_nb() {
+template <std::size_t ZC>
+double worm<ZC>::calc_potential_energy_nb() {
   double En = 0.;
   double dt = 0.;
   for (int isite = 0; isite < Nsites; isite++) {
     for (auto const& iz : zc[isite]) {
-      Diagram_type::iterator it1 = operator_string[isite].begin();
+      diagram_iterator it1 = operator_string[isite].begin();
       int n1 = it1->before();
       SiteType jsite = nb[isite][iz];
-      Diagram_type::iterator it2 = operator_string[jsite].begin();
+      diagram_iterator it2 = operator_string[jsite].begin();
       int n2 = it2->before();
       double t_old = 0.;
       for (;;) {
@@ -1044,7 +992,8 @@ double worm::calc_potential_energy_nb() {
 }
 
 
-double worm::calc_potential_energy_measure(bool with_chem_pot)
+template <std::size_t ZC>
+double worm<ZC>::calc_potential_energy_measure(bool with_chem_pot)
 {
   double En = 0.;
   for (SiteType j = 0; j < Nsites; j++) {
@@ -1060,7 +1009,8 @@ double worm::calc_potential_energy_measure(bool with_chem_pot)
 
 
 
-void worm::find_assoc_insert(const SiteIndex cursite, Diagram_type::iterator  it, const int shift) {
+template <std::size_t ZC>
+void worm<ZC>::find_assoc_insert(const SiteIndex cursite, diagram_iterator  it, const int shift) {
   // it is the iterator to the newly insterted element
   // memory for its associations has been allocated already but the associations must be set correctly here
   // and we need to check on the neighbors if their associations need to be changed
@@ -1068,7 +1018,7 @@ void worm::find_assoc_insert(const SiteIndex cursite, Diagram_type::iterator  it
   // part 1 : iterators for the new element located on site cursite
   //std::cout<< "# Welcome to find_assoc_insert " << cursite << "\t" << *it << "\n";
   // we go one element up where we by assumption have a properly associated element
-  Diagram_type::iterator ito, itl, itp, itw;
+  diagram_iterator ito, itl, itp, itw;
   ito= it;
   ++ito;
   if (ito == operator_string[cursite].end()) ito = operator_string[cursite].begin();
@@ -1165,20 +1115,21 @@ void worm::find_assoc_insert(const SiteIndex cursite, Diagram_type::iterator  it
 
 
 
-void worm::find_assoc_delete(const SiteIndex cursite, Diagram_type::iterator  it) {
+template <std::size_t ZC>
+void worm<ZC>::find_assoc_delete(const SiteIndex cursite, diagram_iterator  it) {
   if (operator_string[cursite].size() == 1) {
     std::cerr <<"# How to erase a list of length one when there must be a dummy?\n";
     return;
   }
  
-  Diagram_type::iterator itn=it;
+  diagram_iterator itn=it;
   ++itn;
   if (itn == operator_string[cursite].end()) itn = operator_string[cursite].begin();
-  Diagram_type::iterator itp = it;
+  diagram_iterator itp = it;
   if (itp == operator_string[cursite].begin()) itp=operator_string[cursite].end();
   --itp;
   // on nb sites, go down until you find an element that points at the current element
-  Diagram_type::iterator it_end, it_begin, itt;
+  diagram_iterator it_end, it_begin, itt;
   for (size_t const& j : zc[cursite]) {
     //SiteIndex s = nbsite[j];
     SiteIndex s = nb[cursite][j];
@@ -1187,7 +1138,7 @@ void worm::find_assoc_delete(const SiteIndex cursite, Diagram_type::iterator  it
     it_begin=itp->get_assoc(j);
     itt=it_begin;
     if ((itt == it_end) && (itt == dummy_it[s])) {
-      for (Diagram_type::iterator itt=operator_string[s].begin(); itt != operator_string[s].end(); ++itt) {
+      for (diagram_iterator itt=operator_string[s].begin(); itt != operator_string[s].end(); ++itt) {
         if (itt->get_assoc(oppdir) == it) itt->set_assoc(oppdir, itn);
       }
     }

@@ -13,7 +13,7 @@ It is unrelated to the older worm code in [`../worms`](../worms).
 
 Copied from <https://github.com/LodePollet/worm> at commit
 `fb738408c5b1c52c0b2a27b614b0285e45b4c554` (2026-08-16). The sources in `src/`
-of that repository are the `.cpp` and `.hpp` files here; `parameter_files/`,
+of that repository are the `.cpp`, `.ipp` and `.hpp` files here; `parameter_files/`,
 `tools/` and `docs/reset_statistics_on_restore.md` are copied unchanged, and
 `test/` holds that repository's `test_mpi/` cases (parameter files and
 exact-diagonalization references) without their build scripts; their
@@ -22,7 +22,7 @@ exact-diagonalization references) without their build scripts; their
 The upstream repository is licensed under the GPL-3.0. Its copyright holders,
 Jonas Greitemann, Nicolas Sadoune and Lode Pollet, relicense the code here
 under the MIT License of ALPS. Files added in ALPS in 2026 (`alps_lattice.hpp`,
-`alps_input.hpp`, `random_streams.hpp` and the tests `test/*_test.cpp` and
+`alps_input.hpp`, `random_streams.hpp`, `worm.instance.cpp` and the tests `test/*_test.cpp` and
 `test/mpi_checkpoints.cmake`) are by Lode Pollet alone. Changes made for ALPS:
 
 - MIT/SPDX file headers, and an MIT notice in the start-up banner
@@ -34,7 +34,13 @@ under the MIT License of ALPS. Files added in ALPS in 2026 (`alps_lattice.hpp`,
 - `[[maybe_unused]]` on parameters that some lattices or the uniform build
   do not read, so that the code compiles without warnings under
   `-Wall -Wextra`.
-- A detailed-balance fix in `DELETEKINK` (`worm.update.cpp`): its acceptance
+- `worm` and the diagram element are templates on `ZC`, the largest number
+  of neighbors of a site (`docs/alps_lattice_design.md`, section 2.2):
+  `worm.cpp`, `worm.update.cpp` and `worm.output.cpp` are now `worm.ipp`,
+  `worm.update.ipp` and `worm.output.ipp`, instantiated in
+  `worm.instance.cpp`, and the parameters, which do not depend on `ZC`, are
+  defined in `worm.parameters.cpp`.
+- A detailed-balance fix in `DELETEKINK` (`worm.update.ipp`): its acceptance
   ratio used the coordination number of the site the worm head leaves, where
   the reverse `INSERTKINK` picks the bond with 1/(coordination number of the
   site the head lands on). The two differ only with open boundaries or mixed

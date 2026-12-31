@@ -115,7 +115,7 @@ private:
 };
 
 // Entry j of the row of site 0 in a pimc_worm correlation vector, indexed by
-// (b1 * n_basis + b2) * n_cells + r (worm::corr_class), in the order of the
+// (b1 * n_basis + b2) * n_cells + r (worm<ZC>::corr_class), in the order of the
 // exact values, where site j is in cell j / n_basis with basis site j % n_basis.
 std::size_t site0_entry(std::size_t j, std::size_t size, std::size_t nsites) {
     const std::size_t nb = size / nsites;
@@ -150,13 +150,13 @@ TEST_P(Ed, AgreesWithExactDiagonalization) {
     std::vector<char*> argv;
     for (auto const& a : args) argv.push_back(const_cast<char*>(a.c_str()));
     pimc_worm_input::command_line cl(int(argv.size()), argv.data());
-    alps::parameters_type<worm>::type parameters(cl.argc(), cl.argv());
+    alps::parameters_type<worm<LATTICE::zcmax>>::type parameters(cl.argc(), cl.argv());
     pimc_worm_input::supply_alps_names<LATTICE>(parameters);
-    worm::define_parameters(parameters);
+    worm<LATTICE::zcmax>::define_parameters(parameters);
     ASSERT_FALSE(parameters.has_missing());
     std::cout << in << ": seed " << parameters["seed"].as<int>() << std::endl;
 
-    worm sim(parameters);
+    worm<LATTICE::zcmax> sim(parameters);
     sim.initialize();
     sim.run(alps::stop_callback(size_t(36000)));
     ASSERT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";

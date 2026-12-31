@@ -33,7 +33,7 @@ int main(int argc, char** argv) {
         bool reset_statistics_flag = std::any_of(argv + 1, argv + argc,
             [](const char* a) { return std::string(a) == "--reset-statistics"; });
         if (is_master) {
-            std::cout << "# " << worm::code_name() << std::endl;
+            std::cout << "# " << worm<LATTICE::zcmax>::code_name() << std::endl;
             print_copyright(std::cout);
             std::cout << "# Initializing parameters..." << std::endl;
         }
@@ -41,12 +41,12 @@ int main(int argc, char** argv) {
         // Parse parameters - all ranks get same parameters, also from a
         // pyalps input file and with ALPS parameter names (alps_input.hpp)
         pimc_worm_input::command_line cl(argc, argv, true);
-        alps::parameters_type<alps::mcmpiadapter<worm>>::type parameters(cl.argc(), cl.argv(), comm);
+        alps::parameters_type<alps::mcmpiadapter<worm<LATTICE::zcmax>>>::type parameters(cl.argc(), cl.argv(), comm);
         pimc_worm_input::supply_input_file(parameters, cl.input_file());
         if (!parameters.is_restored()) {
             pimc_worm_input::supply_alps_names<LATTICE>(parameters);
         }
-        alps::mcmpiadapter<worm>::define_parameters(parameters);
+        alps::mcmpiadapter<worm<LATTICE::zcmax>>::define_parameters(parameters);
         // Every rank simulates the disorder_file that rank 0 read.
         if (!parameters.is_restored()) {
             std::string disorder = parameters["disorder"].as<std::string>();
@@ -63,7 +63,7 @@ int main(int argc, char** argv) {
             std::cout << "# Constructing worm on rank " << rank << std::endl;
         }
 
-        alps::mcmpiadapter<worm> sim(parameters, comm);
+        alps::mcmpiadapter<worm<LATTICE::zcmax>> sim(parameters, comm);
 
         // Checkpoint file names
         std::string checkpoint_file = parameters["checkpoint"].as<std::string>();
@@ -128,7 +128,7 @@ int main(int argc, char** argv) {
         }
 
         // Collective operation - all ranks must participate
-        alps::results_type<alps::mcmpiadapter<worm>>::type results = alps::collect_results(sim);
+        alps::results_type<alps::mcmpiadapter<worm<LATTICE::zcmax>>>::type results = alps::collect_results(sim);
 
         if (is_master) {
             std::cout << "# Simulation ran for " << results["Total_Energy"].count() 

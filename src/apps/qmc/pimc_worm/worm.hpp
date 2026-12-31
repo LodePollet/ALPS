@@ -51,7 +51,6 @@ typedef boost::multi_array<int, 2>::index IMatrix_index;
 
 
 
-typedef Element Element_t;
 
 enum statistics_tag {
     impossible,
@@ -80,22 +79,35 @@ namespace {
 using namespace std;
 
 
+// The parameters, which do not depend on ZC (worm.parameters.cpp).
+namespace pimc_worm {
+std::string code_name();
+void define_parameters(alps::params & parameters);
+}
+
+// ZC is the largest number of neighbors of a site, the size of the
+// associations of every diagram element.
+template <std::size_t ZC>
 class worm : public alps::mcbase {
 public :
+    using Element_t = Element<ZC>;
+    using Diagram = Diagram_type<ZC>;
+    using diagram_iterator = typename Diagram::iterator;
+    using diagram_const_iterator = typename Diagram::const_iterator;
     static constexpr double tol = 1e-14;
     using StateType = model::StateType;
     using SiteType = LATTICE::Base::SiteType;
     using SiteIndex = LATTICE::Base::SiteIndex;
     using BondType = LATTICE::Base::BondType;
     using BondIndex = LATTICE::Base::BondIndex;
-    static const size_t zcmax = LATTICE::zcmax;
+    static constexpr size_t zcmax = ZC;
   
   worm(parameters_type const & parms, std::size_t seed_offset = 0);
     
-  static std::string code_name();
+  static std::string code_name() { return pimc_worm::code_name(); }
     
   // ALPS overloads:
-  static void define_parameters(parameters_type & parameters);
+  static void define_parameters(parameters_type & parameters) { pimc_worm::define_parameters(parameters); }
 
   virtual void update() override;
   virtual void measure() override;
@@ -182,11 +194,11 @@ public :
   int INSERTKINK();
   int DELETEKINK();
   int GLUEWORM();
-  int PASSINTERACTION(const int, Diagram_type::iterator);
+  int PASSINTERACTION(const int, diagram_iterator);
   void PASS_DUMMY(const int, const SiteType);
   int UPDATE_DENSITYMATRIX();
   
-  void output_final(const alps::results_type<worm>::type& results, alps::hdf5::archive& ar);
+  void output_final(const typename alps::results_type<worm>::type& results, alps::hdf5::archive& ar);
   void initialize();
   void test_conf();
   void print_update_statistics(std::ostream&) const;
@@ -243,12 +255,12 @@ private :
   double Epot_measure, Epot_tot, Nprtcls;
   bool passed_dummy;
   std::vector<int> state; // occupation per site
-  std::vector<Diagram_type> operator_string;
+  std::vector<Diagram> operator_string;
  
   // worm variables
-  Diagram_type::iterator worm_tail_it;  // iterator pointing to the tail
-  Diagram_type::iterator worm_head_it;  // iterator pointing to the head
-  vector<Diagram_type::iterator > dummy_it; // iterator pointing at dummy elements useful for measuring diag prop
+  diagram_iterator worm_tail_it;  // iterator pointing to the tail
+  diagram_iterator worm_head_it;  // iterator pointing to the head
+  vector<diagram_iterator > dummy_it; // iterator pointing at dummy elements useful for measuring diag prop
 
   bool worm_diag;
   int worm_at_stop;
@@ -260,8 +272,8 @@ public:
   unsigned long long dbg_global_call_count = 0;
 private:
   
-  void find_assoc_insert(const SiteIndex, Diagram_type::iterator, const int );
-  void find_assoc_delete(const SiteIndex, Diagram_type::iterator );
+  void find_assoc_insert(const SiteIndex, diagram_iterator, const int );
+  void find_assoc_delete(const SiteIndex, diagram_iterator );
   bool shift_right_kink(double&, double, double&);
   bool shift_left_kink(double&, double, double&);
   bool t_between(const double, const double, const double) const;
@@ -285,7 +297,7 @@ private:
   vector<double> time_green;
 
   LATTICE::Direction mWinding;
-  std::vector<std::array<LATTICE::Direction, LATTICE::zcmax>> winding_element; // [site][direction]
+  std::vector<std::array<LATTICE::Direction, ZC>> winding_element; // [site][direction]
   bool periodic_bravais() const;
   // Density_Matrix and DensDens_CorrFun are measured on lattices periodic in
   // every direction, in the classes (b1, b2, r) of a pair of sites: their
@@ -360,8 +372,9 @@ private:
 };
 
 
-inline void worm::get_diaginfo_nb_pos(const SiteIndex s) {
-  Diagram_type::iterator its, itp;
+template <std::size_t ZC>
+inline void worm<ZC>::get_diaginfo_nb_pos(const SiteIndex s) {
+  diagram_iterator its, itp;
   for (size_t const& i : zc[s]) {
     SiteType snb = nb[s][i];
     its = worm_head_it->get_assoc(i);
@@ -385,8 +398,9 @@ inline void worm::get_diaginfo_nb_pos(const SiteIndex s) {
   }
 }
 
-inline void worm::get_diaginfo_nb_neg(const SiteIndex s) {
-  Diagram_type::iterator its, itp;
+template <std::size_t ZC>
+inline void worm<ZC>::get_diaginfo_nb_neg(const SiteIndex s) {
+  diagram_iterator its, itp;
   for (size_t const& i : zc[s]) {
     SiteType  snb =  nb[s][i];
     its = worm_head_it->get_assoc(i);
@@ -407,7 +421,8 @@ inline void worm::get_diaginfo_nb_neg(const SiteIndex s) {
 }
 
 
-inline bool worm::t_between(const double t0, const double t1, const double t2) const
+template <std::size_t ZC>
+inline bool worm<ZC>::t_between(const double t0, const double t1, const double t2) const
 // check if t0 is between t1 and t2, given that t1 happens before t2 (mod beta)
 {
   if (t2 >t1)
