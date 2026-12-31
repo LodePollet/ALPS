@@ -15,8 +15,9 @@ Copied from <https://github.com/LodePollet/worm> at commit
 `fb738408c5b1c52c0b2a27b614b0285e45b4c554` (2026-08-16). The sources in `src/`
 of that repository are the `.cpp` and `.hpp` files here; `parameter_files/`,
 `tools/` and `docs/reset_statistics_on_restore.md` are copied unchanged, and
-`test/` holds that repository's `test_mpi/` cases (parameter files,
-exact-diagonalization references and `compare.py`) without their build scripts.
+`test/` holds that repository's `test_mpi/` cases (parameter files and
+exact-diagonalization references) without their build scripts; their
+`compare.py` scripts are replaced by `test/ed_test.cpp`.
 
 The upstream repository is licensed under the GPL-3.0. Its copyright holders,
 Jonas Greitemann, Nicolas Sadoune and Lode Pollet, relicense the code here
@@ -379,8 +380,6 @@ ctest -R pimc_worm_ed -j6          # only them
 
 The inputs in `test/BoseHubbard_Canonical` run only in a build with
 `PIMC_WORM_CWINDOW=ON`, and the others only in a build without it.
-The `compare.py` scripts are the original manual check, of an output file
-`run/<input>.out.h5` that running `../parameter_files/<input>.ini` in `run/` writes.
 
 ## Not yet integrated
 
