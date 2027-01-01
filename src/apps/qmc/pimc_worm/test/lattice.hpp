@@ -27,8 +27,6 @@
 
 #include <alps/params.hpp>
 
-#include <Eigen/Dense>
-
 //NOTE: crystal_dir 0,1,2 corresponds to directions x,y,z respectively
 //this is important for boundary conditions
 
@@ -45,7 +43,7 @@ struct lattice {
     using BondIndex = size_t;
     using BondType = std::pair<size_t, size_t>; 
     using DirectionIndex = size_t;
-    using Direction = Eigen::Matrix<double, DIM, 1>;
+    using Direction = std::array<int, DIM>;  // was an Eigen vector of doubles
     using NeighborType = std::map<DirectionIndex, SiteIndex>;
 
     static void define_parameters(alps::params& params) {
@@ -280,12 +278,12 @@ struct cubic : lattice<3,1> {
 
     std::array<Direction,zcmax> directions() {
         return {
-            (Direction() <<  1,  0,  0).finished(),
-            (Direction() <<  0,  1,  0).finished(),
-            (Direction() <<  0,  0,  1).finished(),
-            (Direction() << -1,  0,  0).finished(),
-            (Direction() <<  0, -1,  0).finished(),
-            (Direction() <<  0,  0, -1).finished(),
+            Direction{ 1,  0,  0},
+            Direction{ 0,  1,  0},
+            Direction{ 0,  0,  1},
+            Direction{-1,  0,  0},
+            Direction{ 0, -1,  0},
+            Direction{ 0,  0, -1},
         };
     }
 
@@ -320,10 +318,10 @@ struct square : lattice<2,1> {
 
     std::array<Direction,zcmax> directions() {
         return {
-            (Direction() <<  1, 0).finished(),
-            (Direction() <<  0, 1).finished(),
-            (Direction() << -1, 0).finished(),
-            (Direction() <<  0,-1).finished()
+            Direction{ 1,  0},
+            Direction{ 0,  1},
+            Direction{-1,  0},
+            Direction{ 0, -1}
         };
     }
 
@@ -355,8 +353,8 @@ struct chain : lattice<1,1> {
 
     std::array<Direction,zcmax> directions() {
         return {
-            (Direction() <<  1).finished(),
-            (Direction() << -1).finished(),
+            Direction{ 1},
+            Direction{-1},
         };
     }
 
@@ -410,12 +408,12 @@ struct honeycomb : lattice<2,2> {
     //Directions are set to produce the correct Windingnumbers in crystal dir 0 and 1
     std::array<Direction,zcmax> directions() {
         return {
-            (Direction() <<   0,  0).finished(),
-            (Direction() <<  -1,  0).finished(),
-            (Direction() <<   0, -1).finished(),
-            (Direction() <<   0,  0).finished(),
-            (Direction() <<   0,  1).finished(),
-            (Direction() <<   1,  0).finished(),
+            Direction{ 0,  0},
+            Direction{-1,  0},
+            Direction{ 0, -1},
+            Direction{ 0,  0},
+            Direction{ 0,  1},
+            Direction{ 1,  0},
         };
     }
 
@@ -451,12 +449,12 @@ struct triangular : lattice<2,1> {
     //Directions are set to produce the correct Windingnumbers in crystal dir 0 and 1
     std::array<Direction,zcmax> directions() {
         return {
-            (Direction() <<   1,  0).finished(),
-            (Direction() <<   0,  1).finished(),
-            (Direction() <<  -1,  1).finished(),
-            (Direction() <<  -1,  0).finished(),
-            (Direction() <<   0, -1).finished(),
-            (Direction() <<   1, -1).finished(),
+            Direction{ 1,  0},
+            Direction{ 0,  1},
+            Direction{-1,  1},
+            Direction{-1,  0},
+            Direction{ 0, -1},
+            Direction{ 1, -1},
         };
     }
 

@@ -1,10 +1,9 @@
 # pimc_worm on ALPS lattices: design notes
 
-Status: steps 1, 3, 4 and 5 of section 6 are implemented (`alps_lattice.hpp`,
+Status: every step of section 6 is implemented (`alps_lattice.hpp`,
 `test/lattice_test.cpp`; couplings by site and bond type, `UNISYS` removed,
-section 3); step 2, one executable, is done up to dropping Eigen (2.1 to 2.4
-done): `pimc_worm` and `pimc_worm_mpi` run every lattice. The ALPS interfaces
-it names are those of ALPS 3.1.0.
+section 3): one program, `pimc_worm` (and `pimc_worm_mpi`), runs every
+lattice, without Eigen. The ALPS interfaces it names are those of ALPS 3.1.0.
 Feedback from the ALPS developers:
 the models (Bose-Hubbard, XXZ) stay hard-coded in `model.hpp`; the lattice
 should come from the ALPS lattice library (`alps::graph_helper<>`).
@@ -96,8 +95,10 @@ bond inside a cell), so the winding increments match worm's bond for bond and
 the division by `L^2` stays. The points below apply if `bond_vector_relative`
 is adopted later:
 
-- `mWinding` becomes a run-time vector of length `g.dimension()`
-  (`std::vector<double>`); Eigen is no longer needed.
+- `mWinding` becomes a run-time vector of doubles of length
+  `g.dimension()`: bond vectors are not whole cells on the honeycomb
+  lattice, so the integer `winding` of `alps_lattice.hpp` no longer holds
+  them.
 - `W_i^2 = mWinding_i^2`, without the division by `L_i^2`.
 - The gauge differs from worm's for honeycomb (ALPS uses the basis-site
   positions, worm put the whole displacement on the inter-cell bonds). Both
@@ -292,7 +293,7 @@ now plus one multiplication. A disordered system reads nothing extra.
   lattice open in some directions only (apart from `ladder`); these need a
   `LATTICE_LIBRARY` file. No test input uses them.
 - `PIMC_WORM_LATTICES` disappears, as `PIMC_WORM_UNIFORM` has (done); Eigen
-  is no longer required (step 2.5).
+  is no longer required (done, step 2.5).
 - The test parameter files are rewritten accordingly (done).
 
 ## 5. Validation
@@ -483,7 +484,10 @@ it must provide before the switch:
       `LATTICE` or `GRAPH`. Seeded runs of `pimc_worm` on the square and
       honeycomb lattices are identical to those of `pimc_worm_alps`, and the
       tutorial's stiffness scan agrees with `worm` within 1.3 sigma.
-   5. Eigen is dropped: the winding vector becomes a `std::array`.
+   5. Eigen is dropped: the winding vector becomes three integers.
+      Done: `winding` in `alps_lattice.hpp`, three integers, also in
+      `test/lattice.hpp`; checkpoints keep storing it as doubles, so those
+      written before still resume.
 3. Correlation functions by basis pair and cell displacement; update
    `compare.py`. Done (section 2.4).
 4. Type-indexed coupling tables; remove `UNISYS`. Done.

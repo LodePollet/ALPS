@@ -12,6 +12,10 @@
 #include "worm.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+#include <string>
 
 template <std::size_t ZC>
 void worm<ZC>::print_params(std::ostream& os) const {
@@ -102,7 +106,8 @@ void worm<ZC>::save(alps::hdf5::archive & ar) const {
   std::ostringstream engine_ss;
   engine_ss << MyGenerator;
 
-  std::vector<double> wind_vec(mWinding.data(), mWinding.data() + mWinding.size());
+  // integers, stored as doubles as by the Eigen vector of before
+  std::vector<double> wind_vec(mWinding.begin(), mWinding.end());
 
   ar["checkpoint/random"] << engine_ss.str();
   ar["checkpoint/sweeps"] << sweeps;
@@ -269,7 +274,14 @@ void worm<ZC>::load(alps::hdf5::archive & ar) {
     }
   }
 
-  mWinding = Eigen::Map<alps_lattice::Direction>(wind_vec.data());
+  if (wind_vec.size() != mWinding.size())
+    throw std::runtime_error("the checkpoint holds a winding vector of " + std::to_string(wind_vec.size())
+                             + " components instead of " + std::to_string(mWinding.size()));
+  for (std::size_t d = 0; d < wind_vec.size(); ++d) {
+    if (wind_vec[d] != std::round(wind_vec[d]) || std::abs(wind_vec[d]) > std::numeric_limits<int>::max())
+      throw std::runtime_error("the checkpoint holds a winding number that is not an integer");
+    mWinding[d] = static_cast<int>(wind_vec[d]);
+  }
 
   worm_head_it = dummy_it[0];
   worm_tail_it = dummy_it[0];

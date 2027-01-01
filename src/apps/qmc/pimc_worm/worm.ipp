@@ -277,7 +277,7 @@ void worm<ZC>::initialize() {
   worm_dtime = 0.;
   new_measurement = true;
   worm_meas_densmat = false;
-  mWinding = alps_lattice::Direction::Zero();
+  mWinding = alps_lattice::Direction();
   nrvertex = 0;
   Epot_measure = 0;
 
@@ -357,7 +357,7 @@ void worm<ZC>::measure() {
     double Ek = nrvertex/beta * (-1.);
     vector<double> wsq(MyLatt->get_dim(), 0);
     for (size_t i=0; i < wsq.size(); i++) {
-      wsq[i] = mWinding[i] * mWinding[i] / (MyLatt->get_Ls(i) * MyLatt->get_Ls(i) * 1.);
+      wsq[i] = double(mWinding[i]) * mWinding[i] / (MyLatt->get_Ls(i) * MyLatt->get_Ls(i) * 1.);
     }
     measurements["Kinetic_Energy"] << Ek;
     // Potential_Energy averages over imaginary time; Potential_Energy_slice is

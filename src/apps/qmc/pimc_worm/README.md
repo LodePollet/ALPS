@@ -68,8 +68,8 @@ under the MIT License of ALPS. Files added in ALPS in 2026 (`alps_lattice.hpp`,
 
 ## Building
 
-`pimc_worm` is built with the ALPS applications when Eigen 3.3 or newer is
-found, and `pimc_worm_mpi` as well when `ALPS_ENABLE_MPI=ON`. It takes its
+`pimc_worm` is built with the ALPS applications, and `pimc_worm_mpi` as well
+when `ALPS_ENABLE_MPI=ON`. It takes its
 lattice from the ALPS lattice library (`alps_lattice.hpp`): any lattice whose
 sites have at most 12 neighbors. The number of neighbors sizes every diagram
 element, so the program is compiled for 2, 3, 4, 6, 8 and 12 neighbors and
@@ -407,5 +407,4 @@ The inputs in `test/BoseHubbard_Canonical` run only in a build with
 ## Not yet integrated
 
 The models stay in `model.hpp`: `MODEL` selects one of them, and ALPS's model
-library is not read. The winding vectors still use Eigen
-([docs/alps_lattice_design.md](docs/alps_lattice_design.md), section 6).
+library is not read.

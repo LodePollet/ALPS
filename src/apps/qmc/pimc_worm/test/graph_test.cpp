@@ -164,7 +164,7 @@ TEST(Graph, IsReadUnderBothNames) {
         for (int s = 0; s < 4; ++s) {
             EXPECT_EQ(g.get_zcoord(s), zc[s]) << key << " site " << s;
             for (size_t d = 0; d < g.get_zcoord(s); ++d)
-                EXPECT_TRUE(g.winding_vector(s, d).isZero()) << key << " site " << s;
+                EXPECT_TRUE(g.winding_vector(s, d).is_zero()) << key << " site " << s;
         }
     }
     std::filesystem::remove_all(work_dir());

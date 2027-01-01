@@ -19,13 +19,6 @@ option(PIMC_WORM_MATSUBARA "pimc_worm: G(k,omega_n) and binned G(k=0,tau) measur
 option(PIMC_WORM_DEBUG "pimc_worm: check the configuration after every update" OFF)
 option(PIMC_WORM_ED_TESTS "pimc_worm: test the inputs of test/*/parameter_files against their exact diagonalization (about an hour)" OFF)
 
-# The winding vectors use Eigen, which ALPS treats as optional (see src/alps/CMakeLists.txt).
-find_package(Eigen3 CONFIG QUIET)
-if(NOT Eigen3_FOUND OR Eigen3_VERSION VERSION_LESS 3.3)
-  message(STATUS "Eigen 3.3 or newer not found: pimc_worm is not built")
-  return()
-endif()
-
 if(NOT PIMC_WORM_DSTRUC MATCHES "^(AVL|LIST|LIST_STACK)$")
   message(FATAL_ERROR "Unknown PIMC_WORM_DSTRUC ${PIMC_WORM_DSTRUC}")
 endif()
@@ -71,11 +64,11 @@ add_library(pimc_worm_impl STATIC worm.parameters.cpp)
 foreach(zc IN LISTS _pimc_worm_zc_values)
   add_library(pimc_worm_impl_zc${zc} OBJECT worm.instance.cpp)
   target_compile_definitions(pimc_worm_impl_zc${zc} PRIVATE ${_pimc_worm_definitions} PIMC_WORM_ZC=${zc})
-  target_link_libraries(pimc_worm_impl_zc${zc} PRIVATE ALPS::alps Eigen3::Eigen)
+  target_link_libraries(pimc_worm_impl_zc${zc} PRIVATE ALPS::alps)
   target_sources(pimc_worm_impl PRIVATE $<TARGET_OBJECTS:pimc_worm_impl_zc${zc}>)
 endforeach()
 target_compile_definitions(pimc_worm_impl PUBLIC ${_pimc_worm_definitions})
-target_link_libraries(pimc_worm_impl PUBLIC ALPS::alps Eigen3::Eigen)
+target_link_libraries(pimc_worm_impl PUBLIC ALPS::alps)
 
 add_executable(pimc_worm worm.run.cpp)
 target_link_libraries(pimc_worm PRIVATE pimc_worm_impl)
@@ -92,7 +85,7 @@ alps_install_applications(${_pimc_worm_targets})
 # (alps_input.hpp).
 if(ALPS_BUILD_TESTING)
   add_executable(pimc_worm_lattice_test test/lattice_test.cpp)
-  target_link_libraries(pimc_worm_lattice_test PRIVATE ALPS::alps Eigen3::Eigen)
+  target_link_libraries(pimc_worm_lattice_test PRIVATE ALPS::alps)
   alps_add_gtest(pimc_worm_lattice_test COMPONENT pimc_worm)
 
   add_executable(pimc_worm_input_test test/input_test.cpp)

@@ -21,6 +21,7 @@
 #include <cstddef>
 #include <iostream>
 #include <map>
+#include <ostream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -31,7 +32,34 @@
 #include <alps/parameter.h>
 #include <alps/params.hpp>
 
-#include <Eigen/Dense>
+// A winding vector: the displacement of a hop, or of all worldlines, in units
+// of the primitive vectors of the lattice, an integer in each of up to three
+// directions (0 beyond the lattice's dimension).
+struct winding {
+    std::array<int, 3> w{};
+
+    int& operator[](std::size_t d) {return w[d];}
+    int operator[](std::size_t d) const {return w[d];}
+    static constexpr std::size_t size() {return 3;}
+    auto begin() const {return w.begin();}
+    auto end() const {return w.end();}
+    bool is_zero() const {return *this == winding{};}
+
+    winding& operator+=(winding const& o) {
+        for (std::size_t d = 0; d < 3; ++d) w[d] += o.w[d];
+        return *this;
+    }
+    friend winding operator*(winding v, int k) {
+        for (int& x : v.w) x *= k;
+        return v;
+    }
+    friend winding operator-(winding v) {return v * -1;}
+    friend bool operator==(winding const& a, winding const& b) {return a.w == b.w;}
+    friend bool operator!=(winding const& a, winding const& b) {return !(a == b);}
+    friend std::ostream& operator<<(std::ostream& os, winding const& v) {
+        return os << "(" << v.w[0] << ", " << v.w[1] << ", " << v.w[2] << ")";
+    }
+};
 
 struct alps_lattice {
     // Capacity of a winding vector; the lattice's own dimension is get_dim().
@@ -45,7 +73,8 @@ struct alps_lattice {
     using BondIndex = size_t;
     using BondType = std::pair<size_t, size_t>;
     using DirectionIndex = size_t;
-    using Direction = Eigen::Matrix<double, dim, 1>;
+    using Direction = winding;
+    static_assert(Direction::size() == dim, "a winding vector holds every direction");
 
     // Refuses worm's own names of its lattices, in an input and in the
     // parameters of a checkpoint of the former per-lattice programs
@@ -146,7 +175,7 @@ struct alps_lattice {
             // The winding of a hop s -> t is its displacement in units of the
             // primitive vectors, unwrapped across periodic boundaries: the
             // difference of cell offsets plus the extent for every crossing.
-            Direction w = Direction::Zero();
+            Direction w;
             for (size_t d = 0; d < dim_; ++d)
                 w[d] = offset_[t][d] - offset_[s][d] + crossing[i][d] * static_cast<int>(extent_[d]);
             add_neighbor(s, t, BondIndices_.at(key), bond_types[i], w);

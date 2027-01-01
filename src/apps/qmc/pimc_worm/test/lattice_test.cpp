@@ -59,8 +59,8 @@ Map identity_cells(alps_lattice const& a, std::array<size_t, 3> const& L) {
 }
 
 alps_lattice::Direction pad(std::vector<double> const& w) {
-    alps_lattice::Direction v = alps_lattice::Direction::Zero();
-    for (size_t i = 0; i < w.size(); ++i) v[i] = w[i];
+    alps_lattice::Direction v;
+    for (size_t i = 0; i < w.size(); ++i) v[i] = static_cast<int>(w[i]);
     return v;
 }
 
@@ -108,7 +108,7 @@ void compare(WORM& w, alps_lattice const& a, Map const& map, Transform const& tr
             int const at = map(w.nb(s, d));
             size_t e = 0;
             ASSERT_NO_THROW(e = a.get_direction(as, at)) << "bond " << s << " -- " << w.nb(s, d) << " missing";
-            std::vector<double> wind(dirs[d].data(), dirs[d].data() + dirs[d].size());
+            std::vector<double> wind(dirs[d].begin(), dirs[d].end());
             EXPECT_EQ(transform(wind), a.winding_vector(as, e))
                 << "winding of hop " << s << " -> " << w.nb(s, d);
         }
