@@ -23,6 +23,7 @@ std::string pimc_worm::code_name() {
 
 // Defines the parameters for the worm simulation
 void pimc_worm::define_parameters(alps::params & parameters) {
+    alps_lattice::refuse_worm_names(parameters);
     // If the parameters are restored, they are already defined
     if (parameters.is_restored()) {
         return;
@@ -55,7 +56,7 @@ void pimc_worm::define_parameters(alps::params & parameters) {
 
   
   
-  LATTICE::Base::define_parameters(parameters);
+  alps_lattice::define_parameters(parameters);
   model::define_parameters(parameters);
 
   // The file is read once, at the start: its text is kept as a parameter, so

@@ -11,7 +11,7 @@
 
 #pragma once
 
-#include "lattice.hpp"
+#include <alps/params.hpp>
 #include <math.h>
 #include <map>
 #include <ostream>

@@ -44,7 +44,7 @@ int main(int argc, char** argv) {
         alps::params parameters(cl.argc(), cl.argv(), comm);
         pimc_worm_input::supply_input_file(parameters, cl.input_file());
         if (!parameters.is_restored()) {
-            pimc_worm_input::supply_alps_names<LATTICE>(parameters);
+            pimc_worm_input::supply_alps_names(parameters);
         }
         // The parameters do not depend on ZC; worm<2> stands for any.
         alps::mcmpiadapter<worm<2>>::define_parameters(parameters);

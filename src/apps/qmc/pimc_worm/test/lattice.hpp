@@ -11,6 +11,11 @@
 
 #pragma once
 
+// worm's hand-written lattices, which pimc_worm ran on until it read its
+// lattices from the ALPS lattice library (alps_lattice.hpp). They are kept as
+// an independent reference for test/lattice_test.cpp, which checks that both
+// give the same sites, bonds and windings; see docs/alps_lattice_design.md.
+
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -459,7 +464,3 @@ struct triangular : lattice<2,1> {
         os << "# lattice: Name                                     : triangular\n";
     };
 };
-
-#ifdef PIMC_WORM_ALPS_LATTICE
-#include "alps_lattice.hpp"
-#endif

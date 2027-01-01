@@ -22,7 +22,7 @@
 #include <alps/hdf5/archive.hpp>
 #include <alps/hdf5/vector.hpp>
 
-#include "lattice.hpp"
+#include "alps_lattice.hpp"
 #include "model.hpp"
 
 #include <cstddef>
@@ -116,7 +116,7 @@ class Element
 {
  public:
     using StateType = model::StateType;
-    using SiteIndex = LATTICE::Base::SiteIndex;
+    using SiteIndex = alps_lattice::SiteIndex;
     using iterator = typename Diagram_type<ZC>::iterator;
 
   Element() {};

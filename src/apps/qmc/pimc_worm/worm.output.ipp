@@ -170,18 +170,14 @@ void worm<ZC>::load(alps::hdf5::archive & ar) {
   ar["checkpoint/counter"] >> counter;
   ar["checkpoint/update_statistics"] >> update_statistics;
   // Every element of operator_string holds ZC associations. Checkpoints
-  // record ZC since pimc_worm_alps chooses it from the lattice; one of
-  // pimc_worm_alps from before, built for PIMC_WORM_ZCMAX, is refused. A
-  // program with a lattice of its own has always run with one ZC.
+  // record ZC since pimc_worm chooses it from the lattice; one of
+  // pimc_worm_alps from before, built for PIMC_WORM_ZCMAX, is refused.
   {
-    std::size_t saved_zc = zcmax;
-    if (ar.is_data("checkpoint/configuration/ZC"))
-      ar["checkpoint/configuration/ZC"] >> saved_zc;
-#ifdef PIMC_WORM_ALPS_LATTICE
-    else
+    if (!ar.is_data("checkpoint/configuration/ZC"))
       throw std::runtime_error("the checkpoint was written by a pimc_worm_alps built for one number of "
                                "neighbors (PIMC_WORM_ZCMAX), which it does not record; restart the run");
-#endif
+    std::size_t saved_zc = 0;
+    ar["checkpoint/configuration/ZC"] >> saved_zc;
     if (saved_zc != zcmax)
       throw std::runtime_error("the checkpoint was written for " + std::to_string(saved_zc)
                                + " neighbors of a site, this lattice runs with " + std::to_string(zcmax)
@@ -273,7 +269,7 @@ void worm<ZC>::load(alps::hdf5::archive & ar) {
     }
   }
 
-  mWinding = Eigen::Map<LATTICE::Direction>(wind_vec.data());
+  mWinding = Eigen::Map<alps_lattice::Direction>(wind_vec.data());
 
   worm_head_it = dummy_it[0];
   worm_tail_it = dummy_it[0];

@@ -13,9 +13,10 @@ It is unrelated to the older worm code in [`../worms`](../worms).
 
 Copied from <https://github.com/LodePollet/worm> at commit
 `fb738408c5b1c52c0b2a27b614b0285e45b4c554` (2026-08-16). The sources in `src/`
-of that repository are the `.cpp`, `.ipp` and `.hpp` files here; `parameter_files/`,
-`tools/` and `docs/reset_statistics_on_restore.md` are copied unchanged, and
-`test/` holds that repository's `test_mpi/` cases (parameter files and
+of that repository are the `.cpp`, `.ipp` and `.hpp` files here (its
+`lattice.hpp` as `test/lattice.hpp`); `tools/` and
+`docs/reset_statistics_on_restore.md` are copied unchanged, `parameter_files/`
+with the lattice named as ALPS does, and `test/` holds that repository's `test_mpi/` cases (parameter files and
 exact-diagonalization references) without their build scripts; their
 `compare.py` scripts are replaced by `test/ed_test.cpp`, and their parameter
 files name the lattice as ALPS does (`LATTICE`, `L`, `W`, `H`) in place of
@@ -41,9 +42,13 @@ under the MIT License of ALPS. Files added in ALPS in 2026 (`alps_lattice.hpp`,
   `worm.cpp`, `worm.update.cpp` and `worm.output.cpp` are now `worm.ipp`,
   `worm.update.ipp` and `worm.output.ipp`, instantiated in
   `worm.instance.cpp`, and the parameters, which do not depend on `ZC`, are
-  defined in `worm.parameters.cpp`. `pimc_worm_alps` chooses `ZC` at run
+  defined in `worm.parameters.cpp`. `pimc_worm` chooses `ZC` at run
   time (`worm.dispatch.hpp`); a checkpoint records its `ZC`, and one of
   another `ZC` is refused.
+- The lattice comes from the ALPS lattice library (`alps_lattice.hpp`), so
+  one program, `pimc_worm`, runs every lattice, where worm built one program
+  per lattice. worm's hand-written lattices are kept as the reference of
+  `test/lattice_test.cpp` (`test/lattice.hpp`).
 - A detailed-balance fix in `DELETEKINK` (`worm.update.ipp`): its acceptance
   ratio used the coordination number of the site the worm head leaves, where
   the reverse `INSERTKINK` picks the bond with 1/(coordination number of the
@@ -64,17 +69,13 @@ under the MIT License of ALPS. Files added in ALPS in 2026 (`alps_lattice.hpp`,
 ## Building
 
 `pimc_worm` is built with the ALPS applications when Eigen 3.3 or newer is
-found. The lattice fixes the maximum coordination number, which sizes every
-diagram element, so it is a compile-time choice: one executable is built per
-lattice, `pimc_worm_<lattice>`, and `pimc_worm_<lattice>_mpi` as well when
-`ALPS_ENABLE_MPI=ON`.
-
-`pimc_worm_alps` takes its lattice from the ALPS lattice library instead
-(`alps_lattice.hpp`): any lattice whose sites have at most 12 neighbors. It
-is compiled for 2, 3, 4, 6, 8 and 12 neighbors and runs the smallest that
-holds the lattice (`worm.dispatch.hpp`). The lattice is selected with
-`LATTICE`, `L` and, where the lattice has them, `W` and `H` in place of `Lx`,
-`Ly`, `Lz` and `pbcx`, `pbcy`, `pbcz`:
+found, and `pimc_worm_mpi` as well when `ALPS_ENABLE_MPI=ON`. It takes its
+lattice from the ALPS lattice library (`alps_lattice.hpp`): any lattice whose
+sites have at most 12 neighbors. The number of neighbors sizes every diagram
+element, so the program is compiled for 2, 3, 4, 6, 8 and 12 neighbors and
+runs the smallest that holds the lattice (`worm.dispatch.hpp`). The lattice
+is named as in ALPS, with `LATTICE`, `L` and, where the lattice has them, `W`
+and `H`; an input that names no lattice is refused:
 
 ```ini
 LATTICE = "triangular lattice"
@@ -82,15 +83,26 @@ L = 3
 W = 3
 ```
 
+worm's own names, `Lx`, `Ly`, `Lz` and `pbcx`, `pbcy`, `pbcz`, are refused,
+and so are checkpoints of the programs that had them (`pimc_worm_chain`,
+...). Open boundaries come with an open lattice of the library (`open chain
+lattice`, `open square lattice`, `open simple cubic lattice`; `ladder` has
+open rungs). worm's lattices are, in ALPS names: chain -> `chain lattice`,
+square -> `square lattice`, cubic -> `simple cubic lattice`, ladder ->
+`ladder`, triangular -> `triangular lattice`, honeycomb -> `honeycomb
+lattice`. The library has no open triangular or honeycomb lattice and no
+lattice open in some directions only (apart from `ladder`); these need a
+`LATTICE_LIBRARY` of one's own.
+
 The lattice library is found as in other ALPS programs, or through
 `LATTICE_LIBRARY`; in a build tree, set `ALPS_XML_PATH` to
 `src/alps/resources`. Sites are numbered as in the ALPS lattice, with the last
-dimension running fastest, so per-site output is ordered differently from
-`pimc_worm_<lattice>`; the correlation functions are indexed by cell
-displacements as below. ALPS's
-`honeycomb lattice` has the primitive vectors `a1` and `a2` where worm's
-`honeycomb` has `a2` and `a2 - a1`, so the two winding-number components
-differ, while their lattices agree on an `L x L` torus. See
+dimension running fastest, where worm's lattices ran x fastest, so per-site
+output is ordered differently from worm's; the correlation functions are
+indexed by cell displacements as below. ALPS's `honeycomb lattice` has the
+primitive vectors `a1` and `a2` where worm's `honeycomb` had `a2` and
+`a2 - a1`, so the two winding-number components differ from worm's, while
+the lattices agree on an `L x L` torus. See
 [docs/alps_lattice_design.md](docs/alps_lattice_design.md).
 
 A `GRAPH` from the library, named by `GRAPH` or by `LATTICE`, is also taken.
@@ -110,8 +122,7 @@ the untyped one given as well when other types have none of their own, rather
 than leaving them `pimc_worm`'s defaults (`t_hop = 1`, `U_on = 4`, ...). The
 start-up output lists the coupling of every type. A nonzero typed coupling
 for a type the lattice does not have is refused (0, as in a generic `t' = 0`,
-is accepted). The other programs have one site and one bond type: they
-take `t0`, `t1`, ... only if all are equal, and with `t` or `t0`.
+is accepted).
 
 **Negative hopping.** A negative off-diagonal coupling (`t_hop < 0`, or
 `Jpm < 0`, an antiferromagnetic exchange) would give negative weights. At
@@ -143,10 +154,8 @@ bond 0 1  0.9 0.1    the bond between sites 0 and 1
 A `#` line whose first word is `site` or `bond` is a header naming, by
 `pimc_worm`'s names (`U_on`, `mu`, `t_hop`, `V_nn`; `h`, `Jzz`, `Jpm`),
 the couplings of the lines of that kind that follow (for `MODEL = "spin"`,
-`Jpm = -Jxy`); other `#` lines are comments. Sites are counted from 0 in the order of `Density_Distribution`:
-`pimc_worm_alps` uses ALPS's numbering (vertex 1 of a `GRAPH` is site 0), the
-other programs theirs (x running fastest; in `honeycomb` the two sites of a
-cell come first, then the next cell). A bond line sets the bond in
+`Jpm = -Jxy`); other `#` lines are comments. Sites are counted from 0 in the order of `Density_Distribution`,
+which is ALPS's numbering (vertex 1 of a `GRAPH` is site 0). A bond line sets the bond in
 both directions; a bond between sites that are not neighbors, a coupling of
 a site or bond given twice, an unknown coupling, a number that does not parse
 (or is not finite), a line before its header and a file without site or bond
@@ -185,7 +194,6 @@ in every direction and no disorder file; otherwise they are not measured.
 
 | CMake option | Default | Effect |
 |---|---|---|
-| `PIMC_WORM_LATTICES` | all | Lattices to build: `chain`, `square`, `cubic`, `ladder`, `triangular`, `honeycomb`, `alps` |
 | `PIMC_WORM_DSTRUC` | `LIST` | Diagram data structure: `AVL`, `LIST` or `LIST_STACK` |
 | `PIMC_WORM_CWINDOW` | `OFF` | Canonical window for the Green's function: the particle number stays near `canonical`, which must then be given (≥ 0); without it a `canonical` ≥ 0 is refused. The tests in `test/BoseHubbard_Canonical` need it |
 | `PIMC_WORM_MATSUBARA` | `OFF` | `G(k, omega_n)` and binned `G(k=0, tau)` measurements; `Nfreq > 0` stops with an error on a 3D lattice |
@@ -195,16 +203,16 @@ in every direction and no disorder file; otherwise they are not measured.
 ## Running
 
 ```sh
-pimc_worm_chain parameter_files/BoseHubbard.ini
-mpiexec -n 4 pimc_worm_chain_mpi parameter_files/BoseHubbard.ini
+pimc_worm parameter_files/BoseHubbard.ini
+mpiexec -n 4 pimc_worm_mpi parameter_files/BoseHubbard.ini
 ```
 
-A run resumes from its checkpoint with `pimc_worm_chain job.clone.h5`;
+A run resumes from its checkpoint with `pimc_worm job.clone.h5`;
 `--reset-statistics` discards the measurements while keeping the restored
 configuration. Results are written to `job.out.h5`.
 
 With MPI, each rank checkpoints to its own file (`job.clone.h5` on rank 0,
-`job.clone.h5.<rank>` on the others) and `mpiexec -n 4 pimc_worm_chain_mpi
+`job.clone.h5.<rank>` on the others) and `mpiexec -n 4 pimc_worm_mpi
 job.clone.h5` resumes every rank from its own. `sweeps` is the number of
 sweeps of the whole job, summed over the ranks, as `alps::mcmpiadapter`
 combines their progress.
@@ -218,7 +226,7 @@ combines their progress.
 files = pyalps.writeInputH5Files('parm', [{'LATTICE': 'square lattice', 'L': 4,
     'MODEL': 'boson Hubbard', 'T': 0.1, 't': 0.05, 'U': 1.0, 'mu': 0.5, 'Nmax': 2,
     'SWEEPS': 500000, 'runtimelimit': 600}])
-pyalps.runApplication('pimc_worm_square', files)
+pyalps.runApplication('pimc_worm', files)
 data = pyalps.loadMeasurements(pyalps.getResultFiles(prefix='parm'), 'Stiffness')
 ```
 
@@ -228,8 +236,8 @@ data = pyalps.loadMeasurements(pyalps.getResultFiles(prefix='parm'), 'Stiffness'
   `parm.taskN.clone.h5`; values on the command line take precedence.
 - The arguments `runApplication` adds are understood: `-T n` is
   `runtimelimit`, `--Tmin`/`--TMax` go to the MPI driver's schedule, and
-  `--write-xml` is ignored. With `MPI=n`, run `pimc_worm_<lattice>_mpi`; the
-  serial programs refuse `--mpi` rather than run n copies writing the same
+  `--write-xml` is ignored. With `MPI=n`, run `pimc_worm_mpi`; the
+  serial program refuses `--mpi` rather than run n copies writing the same
   files. XML input (`writeInputFiles`) is not read.
 - The ALPS names are accepted in input files, `.ini` files and on the command
   line alike; giving both an ALPS name and the `pimc_worm` name it stands for
@@ -239,7 +247,7 @@ data = pyalps.loadMeasurements(pyalps.getResultFiles(prefix='parm'), 'Stiffness'
 |---|---|
 | `MODEL = "boson Hubbard"` | `model = "BoseHubbard"` |
 | `T` | `beta` = 1/`T` |
-| `t`, `t0`, `t1` or `t'`, ... | `t_hop`, `t_hop0`, `t_hop1`, ... in `pimc_worm_alps`; the others take them only if all equal, as `t_hop` |
+| `t`, `t0`, `t1` or `t'`, ... | `t_hop`, `t_hop0`, `t_hop1`, ... |
 | `V`, `V0`, `V1` or `V'`, ... | `V_nn`, `V_nn0`, `V_nn1`, ..., as for `t` |
 | `U`, `U0`, ..., `mu`, `mu0`, ... | `U_on`, `U_on0`, ..., `mu`, `mu0`, ... |
 | `Nmax` | `nmax` |
@@ -249,7 +257,7 @@ data = pyalps.loadMeasurements(pyalps.getResultFiles(prefix='parm'), 'Stiffness'
 | `h`, `h0`, ... | `h`, `h0`, ... |
 | `local_S` (`1/2`, `1`, ...) | `nmax` = 2 `local_S` |
 | `SWEEPS`, `THERMALIZATION`, `SEED` | `sweeps`, `thermalization`, `seed` |
-| `LATTICE`, `L`, `W`, `H` | `Lx`, `Ly`, `Lz` of `pimc_worm_<lattice>`, whose `LATTICE` must match (`"square lattice"` for `pimc_worm_square`) and which refuse a `GRAPH`; `pimc_worm_alps` reads them itself |
+| `LATTICE`, `GRAPH`, `L`, `W`, `H`, `LATTICE_LIBRARY` | read as ALPS reads them; `pimc_worm` has no names of its own for the lattice |
 
 ALPS's `spin` model is `pimc_worm`'s XXZ model: its exchange term `Jxy (S+_i
 S-_j + h.c.)/2` is XXZ's `-Jpm (S+_i S-_j + h.c.)/2`. An antiferromagnetic
@@ -314,10 +322,7 @@ a lattice with one site per cell, with x running fastest. On the L x L
 functions above. With an open direction `pimc_worm` does not measure
 `DensDens_CorrFun`, while `worm` does, over ALPS's classes of pairs. With an
 open direction, `worm` also divides its `Stiffness` by the lattice dimension
-instead of the number of periodic directions. `pimc_worm_honeycomb` takes the
-winding numbers along its own primitive vectors, which differ from ALPS's, so
-its `Stiffness` differs from `worm`'s and from `pimc_worm_alps`'s on
-`honeycomb lattice`.
+instead of the number of periodic directions.
 
 `pimc_worm` does not measure `worm`'s
 `Sign` (it refuses models with a sign problem), `|Magnetization|`,
@@ -334,7 +339,7 @@ error; it accepts `MEASURE[Correlations]`, `MEASURE[Local Density]` and
 `MEASURE[...] = false`. `Density_Matrix` and the Green functions have no counterpart
 in `worm`, which refuses `MEASURE[Green Function]`.
 
-These relations were checked by running `worm` and `pimc_worm_alps` on the
+These relations were checked by running `worm` and `pimc_worm` on the
 same input. The inputs were the 4 x 4 `square lattice` with the boson
 Hubbard model (t = 1, U = 4, μ = 1.5, `Nmax` = 3, T = 0.5) and with the
 spin-1/2 XXZ model (`Jxy` = −1, `Jz` = 0.5, h = 0.3, T = 0.5). All entries
@@ -359,22 +364,22 @@ the stiffness of the Bose-Hubbard model both ways.
 
 ## Tests
 
-`test/lattice_test.cpp` checks that `alps_lattice` reproduces each of the
-hand-written lattices: the same bonds, the same winding increment of every
+`test/lattice_test.cpp` checks that `alps_lattice` reproduces each of worm's
+former hand-written lattices (`test/lattice.hpp`): the same bonds, the same winding increment of every
 hop, neighbor tables that agree from both ends of a bond, and the same
-relative numbering. `test/input_test.cpp` checks the pyalps input and the
-ALPS parameter names, `test/random_streams_test.cpp` the random streams of
-the MPI ranks. `test/open_chain_test.cpp` runs `pimc_worm_alps` on a
+relative numbering. `test/input_test.cpp` checks the pyalps input, the
+ALPS parameter names and that worm's names of the lattice are refused, `test/random_streams_test.cpp` the random streams of
+the MPI ranks. `test/open_chain_test.cpp` runs `pimc_worm` on a
 soft-core Bose-Hubbard chain with open boundaries (`open chain lattice`) for
 about 20 s and compares its energies and particle number with exact
 diagonalization; sites with fewer
 neighbors are where the `DELETEKINK` fix matters. `test/graph_test.cpp` runs
-`pimc_worm_alps` on a four-site `GRAPH` against exact diagonalization, once
+`pimc_worm` on a four-site `GRAPH` against exact diagonalization, once
 with one coupling for all bonds and once with couplings by bond and site
 type, saves its results and checkpoint, and checks that a resumed run keeps
 the typed couplings and that impossible ones are refused. All five are registered
 with CTest when `ALPS_BUILD_TESTING=ON`; with `ALPS_ENABLE_MPI=ON`,
-`test/mpi_checkpoints.cmake` also runs `pimc_worm_chain_mpi` on four ranks
+`test/mpi_checkpoints.cmake` also runs `pimc_worm_mpi` on four ranks
 with frequent checkpoints and requires one checkpoint file per rank:
 
 ```sh
@@ -384,7 +389,7 @@ ctest -R pimc_worm
 Each directory in `test/` holds inputs (`parameter_files/`) and their exact
 diagonalization (`ED_*/`). The inputs name their lattice as ALPS does
 (`LATTICE`, `L`, `W`, `H`), and `test/ed_test.cpp` runs each with
-`pimc_worm_alps` and compares the energies and a few entries of
+`pimc_worm` and compares the energies and a few entries of
 `Density_Matrix` and `DensDens_CorrFun` (the whole row of site 0 on the
 honeycomb lattice) with the exact values. One input takes up to a quarter of an hour, all of
 them about an hour, so these tests are built only with
@@ -401,6 +406,6 @@ The inputs in `test/BoseHubbard_Canonical` run only in a build with
 
 ## Not yet integrated
 
-The models stay in `model.hpp`. `pimc_worm_alps` is the first step towards
-ALPS lattices; the remaining step, one executable for all lattices, is
-described in [docs/alps_lattice_design.md](docs/alps_lattice_design.md).
+The models stay in `model.hpp`: `MODEL` selects one of them, and ALPS's model
+library is not read. The winding vectors still use Eigen
+([docs/alps_lattice_design.md](docs/alps_lattice_design.md), section 6).

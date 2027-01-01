@@ -10,7 +10,7 @@
 *****************************************************************************/
 
 // Runs the inputs in test/<model>/parameter_files of one lattice with
-// pimc_worm_alps and compares with the exact diagonalization in
+// pimc_worm and compares with the exact diagonalization in
 // test/<model>/ED_*/<input>.json: the kinetic, potential and total energies,
 // and the Density_Matrix and DensDens_CorrFun of site 0 with sites 0, 1 and
 // N/2 (with every site on the honeycomb lattice) where the lattice is
@@ -122,7 +122,7 @@ private:
     std::string text_;
 };
 
-// The exact values number the sites as the lattices of lattice.hpp did: site
+// The exact values number the sites as worm's former lattices did: site
 // j has basis j % n_basis and cell j / n_basis = x + L*(y + W*z). Their cell
 // (x, y, z) is the ALPS cell (x, y, z), except on the honeycomb lattice, whose
 // primitive vectors differ: there it is the ALPS cell (-y, x + y)
@@ -183,7 +183,7 @@ TEST_P(Ed, AgreesWithExactDiagonalization) {
     for (auto const& a : args) argv.push_back(const_cast<char*>(a.c_str()));
     pimc_worm_input::command_line cl(int(argv.size()), argv.data());
     alps::params parameters(cl.argc(), cl.argv());
-    pimc_worm_input::supply_alps_names<alps_lattice>(parameters);
+    pimc_worm_input::supply_alps_names(parameters);
     pimc_worm::define_parameters(parameters);
     ASSERT_FALSE(parameters.has_missing());
     std::cout << in << ": seed " << parameters["seed"].as<int>() << std::endl;

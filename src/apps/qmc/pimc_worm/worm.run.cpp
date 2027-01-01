@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
         alps::params parameters(cl.argc(), cl.argv(), "/parameters");
         pimc_worm_input::supply_input_file(parameters, cl.input_file());
         if (!parameters.is_restored()) {
-            pimc_worm_input::supply_alps_names<LATTICE>(parameters);
+            pimc_worm_input::supply_alps_names(parameters);
         }
 
         // Define parameters BEFORE parsing

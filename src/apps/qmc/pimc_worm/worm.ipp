@@ -60,17 +60,7 @@ worm<ZC>::worm(parameters_type const & parameters, std::size_t seed_offset) : al
   initialize_update_prob();
 
   {
-#ifdef PIMC_WORM_ALPS_LATTICE
-  MyLatt = unique_ptr<LATTICE>(new LATTICE(parameters));
-#else
-  size_t Lx = parameters["Lx"].as<size_t>();
-  size_t Ly = parameters["Ly"].as<size_t>();
-  size_t Lz = parameters["Lz"].as<size_t>();
-  bool pbcx = parameters["pbcx"].as<bool>();
-  bool pbcy = parameters["pbcy"].as<bool>();
-  bool pbcz = parameters["pbcz"].as<bool>();
-  MyLatt = unique_ptr<LATTICE>(new LATTICE(Lx, Ly, Lz, pbcx, pbcy, pbcz));
-#endif
+  MyLatt = unique_ptr<alps_lattice>(new alps_lattice(parameters));
 #ifdef DEBUGMODE
   MyLatt->print();
 #endif
@@ -90,11 +80,7 @@ worm<ZC>::worm(parameters_type const & parameters, std::size_t seed_offset) : al
         nb[s][d] = MyLatt->nb(s,d);
         opposite_direction[s][d] = MyLatt->get_opposite_direction(s, nb[s][d]);
         bond_index[s][d] = MyLatt->get_bond_index(s,d);
-#ifdef PIMC_WORM_ALPS_LATTICE
         winding_element[s][d] = MyLatt->winding_vector(s,d);
-#else
-        winding_element[s][d] = MyLatt->directions()[d];
-#endif
       }
       else { //-1 means non existent
         nb[s][d] = -1;
@@ -291,7 +277,7 @@ void worm<ZC>::initialize() {
   worm_dtime = 0.;
   new_measurement = true;
   worm_meas_densmat = false;
-  mWinding = LATTICE::Direction::Zero();
+  mWinding = alps_lattice::Direction::Zero();
   nrvertex = 0;
   Epot_measure = 0;
 

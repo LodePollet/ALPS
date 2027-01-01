@@ -10,11 +10,11 @@
 *****************************************************************************/
 
 // Checks that alps_lattice, built from the ALPS lattice library, reproduces
-// the hand-written lattices of lattice.hpp: the same sites and bonds, the same
-// winding increment for every hop, consistent neighbor tables in both
-// directions, and (for Bravais lattices) the same relative numbering.
+// worm's former hand-written lattices (test/lattice.hpp): the same sites and
+// bonds, the same winding increment for every hop, consistent neighbor tables
+// in both directions, and (for Bravais lattices) the same relative numbering.
 
-#include "../lattice.hpp"
+#include "lattice.hpp"
 #include "../alps_lattice.hpp"
 
 #include <gtest/gtest.h>

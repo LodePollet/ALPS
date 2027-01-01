@@ -1,20 +1,21 @@
 # pimc_worm on ALPS lattices: design notes
 
 Status: steps 1, 3, 4 and 5 of section 6 are implemented (`alps_lattice.hpp`,
-`pimc_worm_alps`, `test/lattice_test.cpp`; couplings by site and bond type,
-`UNISYS` removed, section 3); step 2, one executable, is in progress there
-(2.1 to 2.3 done). The
-ALPS interfaces it names are those of ALPS 3.1.0.
+`test/lattice_test.cpp`; couplings by site and bond type, `UNISYS` removed,
+section 3); step 2, one executable, is done up to dropping Eigen (2.1 to 2.4
+done): `pimc_worm` and `pimc_worm_mpi` run every lattice. The ALPS interfaces
+it names are those of ALPS 3.1.0.
 Feedback from the ALPS developers:
 the models (Bose-Hubbard, XXZ) stay hard-coded in `model.hpp`; the lattice
 should come from the ALPS lattice library (`alps::graph_helper<>`).
 
-## 1. What worm needs from a lattice today
+## 1. What worm needs from a lattice
 
-Everything goes through `lattice.hpp` and is copied into flat tables in the
-`worm` constructor (`worm.ipp`, around line 60):
+Before the port everything went through `lattice.hpp` (now `test/lattice.hpp`)
+and was copied into flat tables in the `worm` constructor (`worm.ipp`, around
+line 60); `alps_lattice.hpp` now provides the same:
 
-| Worm quantity | Today | Used for |
+| Worm quantity | In `lattice.hpp` | Used for |
 |---|---|---|
 | `Nsites`, `get_Nbonds()` | `lattice<DIM,N_BASIS>` | sizes, inhomogeneous parameter vectors |
 | `nb[s][d]`, `-1` if absent | per-site map, direction `d < zcmax` | every update, `mAssoc` |
@@ -279,10 +280,10 @@ now plus one multiplication. A disordered system reads nothing extra.
   `LATTICE` (or `GRAPH`), `L`, `W`, `H`, with the boundary conditions of the
   lattice description. `Lx, Ly, Lz, pbcx, pbcy, pbcz` stop with an error that
   names the replacement; worm's names stay for the couplings and run control.
-  There is no default lattice: today `pimc_worm_alps` runs a 4-site
-  `chain lattice` when an input names none, and a checkpoint of a
-  per-lattice program, which carries no `LATTICE`, would resume on it, so both
-  are refused. Worm's lattices are, in ALPS names: `chain` -> `chain lattice`
+  There is no default lattice: `pimc_worm_alps` ran a 4-site
+  `chain lattice` when an input named none, and a checkpoint of a
+  per-lattice program, which carries no `LATTICE`, would have resumed on it,
+  so both are refused. Done (step 2.4). Worm's lattices are, in ALPS names: `chain` -> `chain lattice`
   (`open chain lattice`), `square` -> `square lattice` (`open square
   lattice`), `cubic` -> `simple cubic lattice` (`open simple cubic lattice`),
   `ladder` -> `ladder`, `triangular` -> `triangular lattice`, `honeycomb` ->
@@ -290,9 +291,9 @@ now plus one multiplication. A disordered system reads nothing extra.
 - The shipped library has no open triangular or honeycomb lattice and no
   lattice open in some directions only (apart from `ladder`); these need a
   `LATTICE_LIBRARY` file. No test input uses them.
-- `PIMC_WORM_LATTICES` disappears (`PIMC_WORM_UNIFORM` already has); Eigen is no longer
-  required.
-- The test parameter files are rewritten accordingly.
+- `PIMC_WORM_LATTICES` disappears, as `PIMC_WORM_UNIFORM` has (done); Eigen
+  is no longer required (step 2.5).
+- The test parameter files are rewritten accordingly (done).
 
 ## 5. Validation
 
@@ -321,7 +322,7 @@ now plus one multiplication. A disordered system reads nothing extra.
 - The other five lattices agree with ALPS's `chain lattice`, `square lattice`,
   `simple cubic lattice`, `ladder` and `triangular lattice`, including the open
   variants of chain and square.
-- `pimc_worm_alps` runs the smallest of `ZC` = 2, 3, 4, 6, 8, 12 that holds
+- `pimc_worm` runs the smallest of `ZC` = 2, 3, 4, 6, 8, 12 that holds
   the lattice (`worm.dispatch.hpp`); a lattice with more than 12 neighbors of
   a site is refused at start-up.
 
@@ -477,6 +478,11 @@ it must provide before the switch:
       the independent reference of `lattice_test` (the ED tests do not check
       windings), and the inputs, tests, README, tutorials and CHANGELOG use
       the ALPS names (section 4).
+      Done: `Lx` ... `pbcz` are refused, also in the parameters of a
+      checkpoint of a per-lattice program, and so is an input without
+      `LATTICE` or `GRAPH`. Seeded runs of `pimc_worm` on the square and
+      honeycomb lattices are identical to those of `pimc_worm_alps`, and the
+      tutorial's stiffness scan agrees with `worm` within 1.3 sigma.
    5. Eigen is dropped: the winding vector becomes a `std::array`.
 3. Correlation functions by basis pair and cell displacement; update
    `compare.py`. Done (section 2.4).

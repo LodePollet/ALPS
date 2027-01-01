@@ -9,7 +9,7 @@
 *
 *****************************************************************************/
 
-// pimc_worm_alps on a GRAPH from the ALPS lattice library, which has no
+// pimc_worm on a GRAPH from the ALPS lattice library, which has no
 // lattice directions: winding numbers and Stiffness are not measured, the
 // rest is. The graph is a "kite", a triangle 0-1-2 with a site 3 bonded to
 // site 2: a frustrated loop and coordination numbers 1, 2, 2 and 3.
@@ -115,7 +115,7 @@ alps_lattice make_lattice(std::filesystem::path const& library, std::string cons
     return alps_lattice(p);
 }
 
-// The parameters of a run on the typed kite in ALPS names, as pimc_worm_alps
+// The parameters of a run on the typed kite in ALPS names, as pimc_worm
 // reads them, with `extra` added.
 alps::params typed_kite_parameters(std::filesystem::path const& library, std::vector<std::string> extra = {}) {
     std::vector<std::string> v{"pimc_worm_graph_test", "--LATTICE_LIBRARY=" + library.string(), "--GRAPH=typed kite",
@@ -126,7 +126,7 @@ alps::params typed_kite_parameters(std::filesystem::path const& library, std::ve
     v.insert(v.end(), extra.begin(), extra.end());
     args a(v);
     alps::params p(a.argc(), a.argv());
-    pimc_worm_input::supply_alps_names<alps_lattice>(p);
+    pimc_worm_input::supply_alps_names(p);
     pimc_worm::define_parameters(p);
     return p;
 }
@@ -336,7 +336,7 @@ TEST(Graph, ImpossibleTypedCouplingsAreRefused) {
 
 struct exact_value { const char* name; double value; };
 
-// Runs pimc_worm_alps on the ALPS-named input `input` (after the program
+// Runs pimc_worm on the ALPS-named input `input` (after the program
 // name) and checks the scalar results against exact values, within four
 // error bars; returns the results.
 alps::accumulators::result_set run_against_exact(std::vector<std::string> input,
@@ -347,7 +347,7 @@ alps::accumulators::result_set run_against_exact(std::vector<std::string> input,
         input.push_back(option);
     args a(input);
     alps::params parameters(a.argc(), a.argv());
-    pimc_worm_input::supply_alps_names<alps_lattice>(parameters);
+    pimc_worm_input::supply_alps_names(parameters);
     pimc_worm::define_parameters(parameters);
     EXPECT_FALSE(parameters.has_missing());
 
@@ -427,7 +427,7 @@ TEST(Graph, SpinBondTypeWithOnlyJzIsRefused) {
             "--MODEL=spin", "--J=-1", "--Jz'=0.5"});
     alps::params p(a.argc(), a.argv());
     try {
-        pimc_worm_input::supply_alps_names<alps_lattice>(p);
+        pimc_worm_input::supply_alps_names(p);
         ADD_FAILURE() << "Jz' without Jxy' was accepted";
     }
     catch (std::runtime_error const& e) {

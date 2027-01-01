@@ -10,16 +10,14 @@
 *****************************************************************************/
 
 // The simulation for one ZC: worm is a template on ZC, defined in the three
-// .ipp files. pimc_worm_alps compiles this file once for each ZC it is built
-// for (PIMC_WORM_ZC, worm.dispatch.hpp); a program with a lattice of its own
-// once, for LATTICE::zcmax.
+// .ipp files. pimc_worm compiles this file once for each ZC it is built for
+// (PIMC_WORM_ZC, worm.dispatch.hpp).
 
 #include "worm.ipp"
 #include "worm.update.ipp"
 #include "worm.output.ipp"
 
-#ifdef PIMC_WORM_ZC
-template class worm<PIMC_WORM_ZC>;
-#else
-template class worm<LATTICE::zcmax>;
+#ifndef PIMC_WORM_ZC
+#error "PIMC_WORM_ZC is the ZC to compile this file for (CMakeLists.txt)"
 #endif
+template class worm<PIMC_WORM_ZC>;

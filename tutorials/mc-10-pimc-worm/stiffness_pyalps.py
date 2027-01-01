@@ -46,7 +46,7 @@ def parameters(Ls, ts, T, sweeps):
 
 def run(prefix, parms):
     input_files = pyalps.writeInputH5Files(prefix, parms)
-    pyalps.runApplication('pimc_worm_square', input_files)
+    pyalps.runApplication('pimc_worm', input_files)
     data = pyalps.loadMeasurements(pyalps.getResultFiles(prefix=prefix), 'Stiffness')
     return pyalps.collectXY(data, x='t', y='Stiffness', foreach=['L'])
 

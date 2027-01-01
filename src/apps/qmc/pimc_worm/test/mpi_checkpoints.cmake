@@ -1,13 +1,13 @@
 # Copyright (C) 2026 by Lode Pollet
 # SPDX-License-Identifier: MIT
 #
-# Runs pimc_worm_chain_mpi on several ranks with frequent periodic
+# Runs pimc_worm_mpi on several ranks with frequent periodic
 # checkpoints and requires a clean exit and one checkpoint file per rank.
 # The periodic checkpoint used to go to the same file on every rank; with
 # four ranks and the default Nsave, 4 of 10 runs aborted, and with
 # Nsave = 1000 (hundreds of saves per rank) the ranks collide every time.
 #
-#   cmake -DMPIEXEC=<mpiexec> -DNP_FLAG=<-n> -DRANKS=4 -DAPP=<pimc_worm_chain_mpi>
+#   cmake -DMPIEXEC=<mpiexec> -DNP_FLAG=<-n> -DRANKS=4 -DAPP=<pimc_worm_mpi>
 #         -DWORK_DIR=<dir> -P mpi_checkpoints.cmake
 
 foreach(var MPIEXEC NP_FLAG RANKS APP WORK_DIR)
@@ -20,12 +20,8 @@ file(REMOVE_RECURSE "${WORK_DIR}")
 file(MAKE_DIRECTORY "${WORK_DIR}")
 file(WRITE "${WORK_DIR}/job.ini" [=[
 model = "BoseHubbard"
-Lx = 4
-Ly = 1
-Lz = 1
-pbcx = 0
-pbcy = 0
-pbcz = 0
+LATTICE = "open chain lattice"
+L = 4
 t_hop = 0.3
 U_on = 1.0
 V_nn = 0.0

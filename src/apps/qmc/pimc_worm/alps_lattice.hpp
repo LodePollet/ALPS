@@ -11,9 +11,10 @@
 
 #pragma once
 
-// A lattice from the ALPS lattice library (alps::graph_helper), presented
-// through the interface of the hand-written lattices in lattice.hpp, so that
-// worm uses it unchanged. See docs/alps_lattice_design.md.
+// The lattice of pimc_worm, from the ALPS lattice library (alps::graph_helper).
+// It keeps the interface of worm's former hand-written lattices, now
+// test/lattice.hpp, so that worm uses it unchanged. See
+// docs/alps_lattice_design.md.
 
 #include <algorithm>
 #include <array>
@@ -33,8 +34,6 @@
 #include <Eigen/Dense>
 
 struct alps_lattice {
-    using Base = alps_lattice;
-
     // Capacity of a winding vector; the lattice's own dimension is get_dim().
     static constexpr size_t dim = 3;
     // The largest number of neighbors of a site that pimc_worm is built for;
@@ -48,8 +47,22 @@ struct alps_lattice {
     using DirectionIndex = size_t;
     using Direction = Eigen::Matrix<double, dim, 1>;
 
+    // Refuses worm's own names of its lattices, in an input and in the
+    // parameters of a checkpoint of the former per-lattice programs
+    // (pimc_worm_chain, ...), which define them. Call it on restored
+    // parameters too.
+    static void refuse_worm_names(alps::params const& params) {
+        for (char const* name : {"Lx", "Ly", "Lz", "pbcx", "pbcy", "pbcz"})
+            if (params.supplied(name) || params.defined(name))
+                throw std::runtime_error(std::string(name) + " is no longer a parameter: pimc_worm names the lattice "
+                                         "as ALPS does, with LATTICE and L, W, H, and open boundaries with an open "
+                                         "lattice such as \"open chain lattice\" (see the README). A checkpoint "
+                                         "of pimc_worm_chain, pimc_worm_square, ... cannot be resumed.");
+    }
+
     static void define_parameters(alps::params& params) {
-        params.define<std::string>("LATTICE", "chain lattice", "name of the lattice in the ALPS lattice library")
+        // No default: an input that names no lattice is refused (to_parameters).
+        params.define<std::string>("LATTICE", "", "name of the lattice in the ALPS lattice library")
               .define<int>("L", 4, "linear size of the lattice (W, H and LATTICE_LIBRARY are passed on when supplied)");
     }
 
@@ -74,7 +87,7 @@ struct alps_lattice {
         const size_t Nsites = g.num_sites();
 
         // Cell offsets of every site. Sites are numbered cell by cell, as in
-        // lattice.hpp: site = cell index * n_basis + basis index.
+        // test/lattice.hpp: site = cell index * n_basis + basis index.
         extent_.assign(dim, 1);
         periodic_.assign(dim, false);
         offset_.assign(Nsites, std::array<int, dim>{0, 0, 0});
@@ -191,10 +204,10 @@ struct alps_lattice {
     int site_type(SiteIndex s) const {return site_types_.at(s);}
     int bond_type(SiteIndex s, DirectionIndex dir) const {return sites_.at(s).at(dir).type;}
 
-    // Winding of a hop from s along direction dir, as directions()[dir] in lattice.hpp.
+    // Winding of a hop from s along direction dir, as directions()[dir] in test/lattice.hpp.
     Direction winding_vector(SiteIndex s, DirectionIndex dir) const {return sites_.at(s).at(dir).winding;}
 
-    // Relative numbering of the cell of s2 w.r.t. the cell of s1, as in lattice.hpp.
+    // Relative numbering of the cell of s2 w.r.t. the cell of s1, as in test/lattice.hpp.
     // This is NOT symmetric in s1, s2, i.e. relNumbering(s1,s2) != relNumbering(s2,s1)
     size_t relNumbering(SiteType s1, SiteType s2) const {
         size_t r = 0, stride = 1;
@@ -237,11 +250,14 @@ struct alps_lattice {
     }
 
     // alps::params as the ALPS lattice library reads them: the supplied text,
-    // with LATTICE and L also when they take their default, unless a GRAPH
-    // is named, which graph_helper refuses together with a LATTICE.
+    // with L also when it takes its default, unless a GRAPH is named, which
+    // graph_helper refuses together with a LATTICE.
     static alps::Parameters to_parameters(alps::params const& params) {
         alps::Parameters p = alps::make_deprecated_parameters(params);
         if (!params.supplied("GRAPH")) {
+            if (params["LATTICE"].as<std::string>().empty())
+                throw std::runtime_error("no lattice is given: name one with LATTICE (and L, W, H) or GRAPH, "
+                                         "as in ALPS");
             p["LATTICE"] = params["LATTICE"].as<std::string>();
             p["L"] = std::to_string(params["L"].as<int>());
         }

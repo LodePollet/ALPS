@@ -21,7 +21,7 @@ stiffness_pyalps.py runs the same with pyalps.
   b: rho_s L against t at T = 0.05 for L = 4, 6, 8, where the curves cross at
      the superfluid-Mott transition (tutorial 5b).
 
-pimc_worm_square is taken from PIMC_WORM_BIN, else from PATH. Points run in
+pimc_worm is taken from PIMC_WORM_BIN, else from PATH. Points run in
 parallel, one per core.
 """
 
@@ -34,7 +34,7 @@ from concurrent.futures import ThreadPoolExecutor
 import h5py
 import matplotlib.pyplot as plt
 
-PROGRAM = 'pimc_worm_square'
+PROGRAM = 'pimc_worm'
 
 
 def executable():
@@ -48,8 +48,7 @@ def executable():
 def ini_text(L, t, T, sweeps, seed):
     parms = {
         'model': '"BoseHubbard"',
-        'Lx': L, 'Ly': L, 'Lz': 1,
-        'pbcx': 1, 'pbcy': 1, 'pbcz': 0,
+        'LATTICE': '"square lattice"', 'L': L,
         't_hop': t, 'U_on': 1.0, 'V_nn': 0.0, 'mu': 0.5, 'nmax': 2,
         'beta': 1.0 / T,
         'thermalization': 10000, 'sweeps': sweeps,

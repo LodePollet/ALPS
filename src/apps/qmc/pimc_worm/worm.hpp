@@ -15,7 +15,7 @@
 #pragma once
 
 
-#include "lattice.hpp"
+#include "alps_lattice.hpp"
 #include "worm.Element.hpp"
 #include "model.hpp"
 #include "random_streams.hpp"
@@ -96,10 +96,10 @@ public :
     using diagram_const_iterator = typename Diagram::const_iterator;
     static constexpr double tol = 1e-14;
     using StateType = model::StateType;
-    using SiteType = LATTICE::Base::SiteType;
-    using SiteIndex = LATTICE::Base::SiteIndex;
-    using BondType = LATTICE::Base::BondType;
-    using BondIndex = LATTICE::Base::BondIndex;
+    using SiteType = alps_lattice::SiteType;
+    using SiteIndex = alps_lattice::SiteIndex;
+    using BondType = alps_lattice::BondType;
+    using BondIndex = alps_lattice::BondIndex;
     static constexpr size_t zcmax = ZC;
   
   worm(parameters_type const & parms, std::size_t seed_offset = 0);
@@ -236,7 +236,7 @@ private:
 private :
   double dtol;
 
-  std::unique_ptr<LATTICE> MyLatt;
+  std::unique_ptr<alps_lattice> MyLatt;
   std::unique_ptr<model> MyModel;
   std::string ModelClassifierName;
   
@@ -296,8 +296,8 @@ private:
   vector<double> av_green;
   vector<double> time_green;
 
-  LATTICE::Direction mWinding;
-  std::vector<std::array<LATTICE::Direction, ZC>> winding_element; // [site][direction]
+  alps_lattice::Direction mWinding;
+  std::vector<std::array<alps_lattice::Direction, ZC>> winding_element; // [site][direction]
   bool periodic_bravais() const;
   // Density_Matrix and DensDens_CorrFun are measured on lattices periodic in
   // every direction, in the classes (b1, b2, r) of a pair of sites: their

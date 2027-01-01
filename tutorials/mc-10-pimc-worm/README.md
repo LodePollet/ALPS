@@ -12,11 +12,11 @@ It is the physics of [MC-05](../mc-05-bosons), which uses the older `worm`
 code, run in the two ways `pimc_worm` takes its input:
 
 - `stiffness_native.py` writes one `pimc_worm` input file (`.ini`) per point,
-  runs `pimc_worm_square` on each, in parallel, and reads the results from the
-  `.out.h5` files with h5py. It needs h5py, matplotlib, and `pimc_worm_square`
-  in `PATH` or in the directory `PIMC_WORM_BIN`.
+  runs `pimc_worm` on each, in parallel, and reads the results from the
+  `.out.h5` files with h5py. It needs h5py, matplotlib, and `pimc_worm` in
+  `PATH` or in the directory `PIMC_WORM_BIN`.
 - `stiffness_pyalps.py` is [MC-05](../mc-05-bosons)'s `tutorial5a.py` and
-  `tutorial5b.py` with `pimc_worm_square` in place of `worm`: the same ALPS
+  `tutorial5b.py` with `pimc_worm` in place of `worm`: the same ALPS
   parameters (`LATTICE`, `L`, `T`, `t`, `U`, `mu`, `Nmax`, `SWEEPS`), written
   with `pyalps.writeInputH5Files`, and the same `Stiffness` observable. It runs
   the points one after the other.
@@ -37,11 +37,11 @@ their error bars:
 
 | $t$ | `worm` | `pimc_worm` |
 |---|---|---|
-| 0.02 | 0.00019(3) | 0.00018(4) |
-| 0.04 | 0.00491(16) | 0.00481(16) |
-| 0.06 | 0.0358(3) | 0.0348(4) |
-| 0.08 | 0.0853(5) | 0.0860(7) |
-| 0.10 | 0.1266(6) | 0.1256(9) |
+| 0.02 | 0.00019(3) | 0.00026(5) |
+| 0.04 | 0.00491(16) | 0.00500(17) |
+| 0.06 | 0.0358(3) | 0.0358(4) |
+| 0.08 | 0.0853(5) | 0.0845(6) |
+| 0.10 | 0.1266(6) | 0.1280(9) |
 
 ## b: finite-size scaling
 
@@ -53,14 +53,15 @@ $0.0575$. The native script takes about four minutes; the pyalps one runs the
 
 ## Parameters
 
-`pimc_worm` has its own parameter names and accepts the ALPS ones as well:
+`pimc_worm` has its own parameter names for the model and the run and
+accepts the ALPS ones as well; the lattice is named as in ALPS only:
 
 | ALPS | `pimc_worm` |
 |---|---|
-| `LATTICE`, `L`, `W`, `H` | `Lx`, `Ly`, `Lz`, `pbcx`, `pbcy`, `pbcz` (or `pimc_worm_alps` for any ALPS lattice) |
+| `LATTICE`, `L`, `W`, `H` | the same |
 | `MODEL = "boson Hubbard"` | `model = "BoseHubbard"` |
 | `T` | `beta` $= 1/T$ |
-| `t` (or `t0`, `t1`, ... if all equal) | `t_hop` |
+| `t`, `t0`, `t1`, ... | `t_hop`, `t_hop0`, `t_hop1`, ... |
 | `U`, `V`, `mu`, `Nmax` | `U_on`, `V_nn`, `mu`, `nmax` |
 | `SWEEPS`, `THERMALIZATION`, `SEED` | `sweeps`, `thermalization`, `seed` |
 

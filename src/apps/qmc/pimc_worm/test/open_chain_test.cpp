@@ -9,12 +9,12 @@
 *
 *****************************************************************************/
 
-// Runs pimc_worm_alps on four-site soft-core Bose-Hubbard chains, ALPS's
-// open chain lattice and chain lattice, and compares with exact diagonalization. On the open chain the
-// end sites have one neighbor and the others two, which exercises the
-// coordination-number factors of INSERTKINK/DELETEKINK: before the DELETEKINK
-// fix the kinetic energy here was -1.620 instead of -1.548, about 20
-// standard errors at this run length.
+// Runs pimc_worm on four-site soft-core Bose-Hubbard chains, ALPS's open
+// chain lattice and chain lattice, and compares with exact diagonalization.
+// On the open chain the end sites have one neighbor and the others two,
+// which exercises the coordination-number factors of INSERTKINK/DELETEKINK:
+// before the DELETEKINK fix the kinetic energy here was -1.620 instead of
+// -1.548, about 20 standard errors at this run length.
 //
 // H = -t sum_i (b_i^+ b_{i+1} + h.c.) + U/2 sum_i n_i (n_i - 1) - mu sum_i n_i
 // on sites 0..3, n_i <= 3, t = 0.3, U = 1, mu = 0.5, T = 0.5 (the reproducer
@@ -44,7 +44,7 @@ struct args {
     std::vector<char*> pointers;
 };
 
-// Runs pimc_worm_alps on the parameters and returns its results.
+// Runs pimc_worm on the parameters and returns its results.
 alps::accumulators::result_set run(alps::params const& parameters) {
     alps::accumulators::result_set results;
     pimc_worm::with_zc(parameters, [&](auto zc) {
