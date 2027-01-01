@@ -75,7 +75,8 @@ sites have at most 12 neighbors. The number of neighbors sizes every diagram
 element, so the program is compiled for 2, 3, 4, 6, 8 and 12 neighbors and
 runs the smallest that holds the lattice (`worm.dispatch.hpp`). The lattice
 is named as in ALPS, with `LATTICE`, `L` and, where the lattice has them, `W`
-and `H`; an input that names no lattice is refused:
+and `H`; an input that names no lattice, or a lattice without `L`, is
+refused:
 
 ```ini
 LATTICE = "triangular lattice"

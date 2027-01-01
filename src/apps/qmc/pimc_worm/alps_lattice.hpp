@@ -90,9 +90,12 @@ struct alps_lattice {
     }
 
     static void define_parameters(alps::params& params) {
-        // No default: an input that names no lattice is refused (to_parameters).
+        // No defaults: an input that names no lattice, or no L for a lattice,
+        // is refused (to_parameters); a GRAPH needs no L. A checkpoint of a
+        // run that took the former default L = 4 holds it and resumes.
         params.define<std::string>("LATTICE", "", "name of the lattice in the ALPS lattice library")
-              .define<int>("L", 4, "linear size of the lattice (W, H and LATTICE_LIBRARY are passed on when supplied)");
+              .define<int>("L", 0, "linear size of the lattice, required with LATTICE (W, H and LATTICE_LIBRARY "
+                                   "are passed on when supplied)");
     }
 
     static bool parameters_supplied(alps::params const& params) {
@@ -279,8 +282,8 @@ struct alps_lattice {
     }
 
     // alps::params as the ALPS lattice library reads them: the supplied text,
-    // with L also when it takes its default, unless a GRAPH is named, which
-    // graph_helper refuses together with a LATTICE.
+    // with L also when a checkpoint holds it unsupplied, unless a GRAPH is
+    // named, which graph_helper refuses together with a LATTICE.
     static alps::Parameters to_parameters(alps::params const& params) {
         alps::Parameters p = alps::make_deprecated_parameters(params);
         if (!params.supplied("GRAPH")) {
@@ -288,7 +291,12 @@ struct alps_lattice {
                 throw std::runtime_error("no lattice is given: name one with LATTICE (and L, W, H) or GRAPH, "
                                          "as in ALPS");
             p["LATTICE"] = params["LATTICE"].as<std::string>();
-            p["L"] = std::to_string(params["L"].as<int>());
+            // Without L the library stops on a lattice ("Cannot evaluate L"),
+            // as in ALPS, and takes a graph named by LATTICE.
+            if (params.supplied("L") && params["L"].as<int>() < 1)
+                throw std::runtime_error("L = " + std::to_string(params["L"].as<int>())
+                                         + ": the linear size of the lattice must be positive");
+            if (params["L"].as<int>() != 0) p["L"] = std::to_string(params["L"].as<int>());
         }
         return p;
     }

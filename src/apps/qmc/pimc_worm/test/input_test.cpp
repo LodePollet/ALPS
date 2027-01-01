@@ -224,6 +224,23 @@ TEST(Lattice, OnlyAlpsNames) {
     EXPECT_THROW(alps_lattice{p}, std::runtime_error);
 }
 
+// A lattice needs its linear size, as in ALPS: there is no default L (a
+// GRAPH, also one named by LATTICE, needs none; graph_test).
+TEST(Lattice, NeedsItsLinearSize) {
+    for (std::vector<std::string> v : {std::vector<std::string>{"pimc_worm", "--LATTICE=square lattice"},
+                                       {"pimc_worm", "--LATTICE=square lattice", "--L=0"},
+                                       {"pimc_worm", "--LATTICE=square lattice", "--L=-2"}}) {
+        args a(v);
+        alps::params p(a.argc(), a.argv());
+        alps_lattice::define_parameters(p);
+        EXPECT_THROW(alps_lattice{p}, std::exception) << a.strings.back();
+    }
+    args a({"pimc_worm", "--LATTICE=square lattice", "--L=3"});
+    alps::params p(a.argc(), a.argv());
+    alps_lattice::define_parameters(p);
+    EXPECT_EQ(9u, alps_lattice{p}.get_Nsites());
+}
+
 // The drivers define no parameters on a restored run; the check runs anyway.
 TEST(Lattice, ACheckpointOfAPerLatticeProgramIsRefused) {
     const std::string checkpoint = alps::temporary_filename("pimc_worm_input") + ".clone.h5";
