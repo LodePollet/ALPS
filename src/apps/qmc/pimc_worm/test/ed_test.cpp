@@ -9,11 +9,13 @@
 *
 *****************************************************************************/
 
-// Runs the inputs in test/<model>/parameter_files on one lattice and compares
-// with the exact diagonalization in test/<model>/ED_*/<input>.json: the
-// kinetic, potential and total energies, and the Density_Matrix and
-// DensDens_CorrFun of site 0 with sites 0, 1 and N/2 where the input is
-// periodic in every direction (not the ladder or the open cubic inputs). Each input is one test, whose
+// Runs the inputs in test/<model>/parameter_files of one lattice with
+// pimc_worm_alps and compares with the exact diagonalization in
+// test/<model>/ED_*/<input>.json: the kinetic, potential and total energies,
+// and the Density_Matrix and DensDens_CorrFun of site 0 with sites 0, 1 and
+// N/2 (with every site on the honeycomb lattice) where the lattice is
+// periodic in every direction (not the ladder or the open cubic inputs).
+// Each input is one test, whose
 // comparisons share the level 1e-3 (alps/testing/mc_hypothesis.hpp): a correct
 // code fails one input with probability 1e-3 after a change of the random
 // stream. The runs take minutes, so these tests are built only with
@@ -23,7 +25,7 @@
 // The inputs of the grand-canonical and the XXZ models run in a build without
 // PIMC_WORM_CWINDOW, those of BoseHubbard_Canonical in one with it.
 
-#include "../worm.hpp"
+#include "../worm.dispatch.hpp"
 #include "../alps_input.hpp"
 
 #include <alps/mc/api.hpp>
@@ -34,12 +36,14 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -51,21 +55,25 @@ namespace {
 namespace fs = std::filesystem;
 
 struct input {
-    std::string model;  // a directory of test/
-    std::string name;   // parameter_files/<name>.ini and ED_*/<name>.json
+    std::string model;   // a directory of test/
+    std::string name;    // parameter_files/<name>.ini and ED_*/<name>.json
+    bool correlations;   // Density_Matrix and DensDens_CorrFun are measured
 };
 
 std::ostream& operator<<(std::ostream& os, input const& in) { return os << in.model << "/" << in.name; }
 
-// The inputs run with this lattice's executable.
+// The inputs of this test's lattice. The ladder's rungs and the cubic inputs
+// are open, so their correlations are not measured.
 std::vector<input> inputs() {
     const std::string lattice = PIMC_WORM_ED_LATTICE;
+    const bool correlations = lattice != "ladder" && lattice != "cubic";
 #ifdef CAN_WINDOW
-    return {{"BoseHubbard_Canonical", lattice}};
+    return {{"BoseHubbard_Canonical", lattice, correlations}};
 #else
-    std::vector<input> list = {{"BoseHubbard_GrandCanonical", lattice}, {"XXZ_SpinOneHalf", lattice}};
-    if (lattice == "chain") list.push_back({"XXZ_SpinOne", "chain"});
-    if (lattice == "square") list.push_back({"XXZ_SpinOneHalf", "square_XXZ"});
+    std::vector<input> list = {{"BoseHubbard_GrandCanonical", lattice, correlations},
+                               {"XXZ_SpinOneHalf", lattice, correlations}};
+    if (lattice == "chain") list.push_back({"XXZ_SpinOne", "chain", correlations});
+    if (lattice == "square") list.push_back({"XXZ_SpinOneHalf", "square_XXZ", correlations});
     return list;
 #endif
 }
@@ -114,15 +122,39 @@ private:
     std::string text_;
 };
 
-// Entry j of the row of site 0 in a pimc_worm correlation vector, indexed by
-// (b1 * n_basis + b2) * n_cells + r (worm<ZC>::corr_class), in the order of the
-// exact values, where site j is in cell j / n_basis with basis site j % n_basis.
-std::size_t site0_entry(std::size_t j, std::size_t size, std::size_t nsites) {
-    const std::size_t nb = size / nsites;
-    if (nb * nsites != size) throw std::runtime_error("the correlations do not fit the sites");
-    const std::size_t nc = nsites / nb;
-    return (j % nb) * nc + j / nb;
-}
+// The exact values number the sites as the lattices of lattice.hpp did: site
+// j has basis j % n_basis and cell j / n_basis = x + L*(y + W*z). Their cell
+// (x, y, z) is the ALPS cell (x, y, z), except on the honeycomb lattice, whose
+// primitive vectors differ: there it is the ALPS cell (-y, x + y)
+// (lattice_test). Returns the entry of site j in the row of site 0 of a
+// pimc_worm correlation vector, indexed by (b1 * n_basis + b2) * n_cells + r
+// (worm<ZC>::corr_class), site 0 being in cell 0 with basis 0.
+class reference_sites {
+public:
+    reference_sites(alps_lattice const& lattice, bool honeycomb) : lattice_(lattice), honeycomb_(honeycomb) {
+        for (int s = 0; s < int(lattice.get_Nsites()); ++s)
+            site_[{lattice.cell_offset(s), s % int(lattice.get_nbasis())}] = s;
+        if (lattice.cell_offset(0) != std::array<int, alps_lattice::dim>{})
+            throw std::runtime_error("site 0 is not in cell 0");
+    }
+
+    std::size_t site0_entry(std::size_t j) const {
+        const int nb = int(lattice_.get_nbasis());
+        const int nc = int(lattice_.get_Nsites()) / nb;
+        int const L[3] = {int(lattice_.get_Ls(0)), int(lattice_.get_Ls(1)), int(lattice_.get_Ls(2))};
+        const int cell = int(j) / nb;
+        std::array<int, alps_lattice::dim> c{cell % L[0], cell / L[0] % L[1], cell / (L[0] * L[1])};
+        if (honeycomb_) c = {-c[1], c[0] + c[1], 0};
+        for (int d = 0; d < 3; ++d) c[d] = (c[d] % L[d] + L[d]) % L[d];
+        const int s = site_.at({c, int(j) % nb});
+        return std::size_t(s % nb) * nc + lattice_.relNumbering(0, s);
+    }
+
+private:
+    alps_lattice const& lattice_;
+    bool honeycomb_;
+    std::map<std::pair<std::array<int, alps_lattice::dim>, int>, int> site_;
+};
 
 struct comparison {
     std::string name;
@@ -150,18 +182,22 @@ TEST_P(Ed, AgreesWithExactDiagonalization) {
     std::vector<char*> argv;
     for (auto const& a : args) argv.push_back(const_cast<char*>(a.c_str()));
     pimc_worm_input::command_line cl(int(argv.size()), argv.data());
-    alps::parameters_type<worm<LATTICE::zcmax>>::type parameters(cl.argc(), cl.argv());
-    pimc_worm_input::supply_alps_names<LATTICE>(parameters);
-    worm<LATTICE::zcmax>::define_parameters(parameters);
+    alps::params parameters(cl.argc(), cl.argv());
+    pimc_worm_input::supply_alps_names<alps_lattice>(parameters);
+    pimc_worm::define_parameters(parameters);
     ASSERT_FALSE(parameters.has_missing());
     std::cout << in << ": seed " << parameters["seed"].as<int>() << std::endl;
 
-    worm<LATTICE::zcmax> sim(parameters);
-    sim.initialize();
-    sim.run(alps::stop_callback(size_t(36000)));
-    ASSERT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
-    sim.test_conf();
-    const auto results = alps::collect_results(sim);
+    alps::accumulators::result_set results;
+    pimc_worm::with_zc(parameters, [&](auto zc) {
+        worm<decltype(zc)::value> sim(parameters);
+        sim.initialize();
+        sim.run(alps::stop_callback(size_t(36000)));
+        ASSERT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
+        sim.test_conf();
+        results = alps::collect_results(sim);
+    });
+    if (HasFatalFailure()) return;
 
     // In the canonical ensemble pimc_worm's energies include -mu N, those of
     // the exact values do not.
@@ -177,13 +213,9 @@ TEST_P(Ed, AgreesWithExactDiagonalization) {
     scalar("Potential_Energy", grand_canonical ? "Epot_gc" : "Epot", shift);
     scalar("Total_Energy", "Etot", shift);
 
-    // pimc_worm measures correlations only on a lattice periodic in every
-    // direction; the ladder's rungs are open.
-    const std::string lattice = PIMC_WORM_ED_LATTICE;
-    const int dim = lattice == "chain" || lattice == "ladder" ? 1 : lattice == "cubic" ? 3 : 2;
-    bool correlations = lattice != "ladder";
-    for (int d = 0; d < dim; ++d)
-        correlations = correlations && parameters[std::string("pbc") + "xyz"[d]].as<bool>();
+    const alps_lattice lattice(parameters);
+    const reference_sites sites(lattice, in.name == "honeycomb");
+    const bool correlations = in.correlations;
     for (auto const& [observable, key] : {std::pair<std::string, std::string>{"Density_Matrix", "dm"},
                                           {"DensDens_CorrFun", "dd"}}) {
         ASSERT_EQ(results[observable].count() > 0, correlations) << observable << " measured";
@@ -191,8 +223,16 @@ TEST_P(Ed, AgreesWithExactDiagonalization) {
         const std::vector<double> exact = ed.list(key);
         const auto mean = results[observable].mean<std::vector<double>>();
         const auto error = results[observable].error<std::vector<double>>();
-        for (std::size_t j : {std::size_t(0), std::size_t(1), exact.size() / 2}) {
-            const std::size_t k = site0_entry(j, mean.size(), exact.size());
+        // On the honeycomb lattice the whole row: at sites 0, 1 and N/2 a
+        // wrong cell map gives the same values (it does at 5 and 7 for L = 2).
+        std::vector<std::size_t> compared = {0, 1, exact.size() / 2};
+        if (in.name == "honeycomb") {
+            compared.clear();
+            for (std::size_t j = 0; j < exact.size(); ++j) compared.push_back(j);
+        }
+        for (std::size_t j : compared) {
+            ASSERT_EQ(mean.size(), lattice.get_nbasis() * exact.size()) << observable;
+            const std::size_t k = sites.site0_entry(j);
             checks.push_back({observable + "[0," + std::to_string(j) + "]", mean[k], error[k], exact[j]});
         }
     }

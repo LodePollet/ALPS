@@ -3,7 +3,7 @@
 Status: steps 1, 3, 4 and 5 of section 6 are implemented (`alps_lattice.hpp`,
 `pimc_worm_alps`, `test/lattice_test.cpp`; couplings by site and bond type,
 `UNISYS` removed, section 3); step 2, one executable, is in progress there
-(2.1 and 2.2 done). The
+(2.1 to 2.3 done). The
 ALPS interfaces it names are those of ALPS 3.1.0.
 Feedback from the ALPS developers:
 the models (Bose-Hubbard, XXZ) stay hard-coded in `model.hpp`; the lattice
@@ -466,6 +466,12 @@ it must provide before the switch:
       with the cell map of `lattice_test` (worm (x, y) is ALPS (-y, x + y));
       `relNumbering` keeps the x-fastest order, so no reference is
       regenerated. One lattice is timed before and after.
+      Done: the inputs name ALPS lattices, and the ED tests and
+      `open_chain_test` run `pimc_worm_alps`. All 20 ED inputs pass. On the
+      honeycomb lattice sites 0, 1 and N/2 cannot tell the cell map from the
+      identity, so its whole row is compared. The square Bose-Hubbard input
+      takes 200 s on `pimc_worm_alps` against 197 s on `pimc_worm_square`
+      (300000 sweeps).
    4. Switch over to `pimc_worm` and `pimc_worm_mpi`: the per-lattice
       programs and `PIMC_WORM_LATTICES` go, `lattice.hpp` moves to `test/` as
       the independent reference of `lattice_test` (the ED tests do not check

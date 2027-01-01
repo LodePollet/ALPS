@@ -118,11 +118,11 @@ if(ALPS_BUILD_TESTING)
       PROCESSORS 4 TIMEOUT 300 LABELS "pimc_worm;mpi")
   endif()
 
-  # Short runs on an open and a periodic chain against exact diagonalization
-  # (about 30 s).
-  if(TARGET pimc_worm_chain_impl)
+  # Short runs of pimc_worm_alps on an open and a periodic chain against exact
+  # diagonalization (about 30 s).
+  if(TARGET pimc_worm_alps_impl)
     add_executable(pimc_worm_open_chain_test test/open_chain_test.cpp)
-    target_link_libraries(pimc_worm_open_chain_test PRIVATE pimc_worm_chain_impl)
+    target_link_libraries(pimc_worm_open_chain_test PRIVATE pimc_worm_alps_impl)
     alps_add_gtest(pimc_worm_open_chain_test COMPONENT pimc_worm)
   endif()
 
@@ -134,18 +134,21 @@ if(ALPS_BUILD_TESTING)
   endif()
 
   # The inputs of test/*/parameter_files on each lattice against the exact
-  # diagonalization next to them, minutes per input: test/ed_test.cpp. The
-  # canonical inputs run in a PIMC_WORM_CWINDOW build, the others without it.
-  # Their own option, not ALPS_BUILD_EXTENSIVE_TESTS, keeps them out of the
-  # weekly extensive CI job; ctest -L pimc_worm -LE extensive leaves them out.
+  # diagonalization next to them, minutes per input: test/ed_test.cpp, with
+  # pimc_worm_alps; one test program per lattice, so that ctest -j runs them
+  # in parallel. The canonical inputs run in a PIMC_WORM_CWINDOW build, the
+  # others without it. Their own option, not ALPS_BUILD_EXTENSIVE_TESTS, keeps
+  # them out of the weekly extensive CI job; ctest -L pimc_worm -LE extensive
+  # leaves them out.
+  if(PIMC_WORM_ED_TESTS AND NOT TARGET pimc_worm_alps_impl)
+    message(FATAL_ERROR "PIMC_WORM_ED_TESTS runs pimc_worm_alps: add alps to PIMC_WORM_LATTICES")
+  endif()
   if(PIMC_WORM_ED_TESTS)
     foreach(lattice chain square cubic ladder triangular honeycomb)
-      if(TARGET pimc_worm_${lattice}_impl)
-        add_executable(pimc_worm_ed_${lattice}_test test/ed_test.cpp)
-        target_link_libraries(pimc_worm_ed_${lattice}_test PRIVATE pimc_worm_${lattice}_impl)
-        target_compile_definitions(pimc_worm_ed_${lattice}_test PRIVATE PIMC_WORM_ED_LATTICE="${lattice}")
-        alps_add_gtest(pimc_worm_ed_${lattice}_test COMPONENT pimc_worm LABELS extensive scientific TIMEOUT 1800)
-      endif()
+      add_executable(pimc_worm_ed_${lattice}_test test/ed_test.cpp)
+      target_link_libraries(pimc_worm_ed_${lattice}_test PRIVATE pimc_worm_alps_impl)
+      target_compile_definitions(pimc_worm_ed_${lattice}_test PRIVATE PIMC_WORM_ED_LATTICE="${lattice}")
+      alps_add_gtest(pimc_worm_ed_${lattice}_test COMPONENT pimc_worm LABELS extensive scientific TIMEOUT 1800)
     endforeach()
   endif()
 endif()

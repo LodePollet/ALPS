@@ -9,8 +9,8 @@
 *
 *****************************************************************************/
 
-// Runs pimc_worm on four-site soft-core Bose-Hubbard chains, open and
-// periodic, and compares with exact diagonalization. On the open chain the
+// Runs pimc_worm_alps on four-site soft-core Bose-Hubbard chains, ALPS's
+// open chain lattice and chain lattice, and compares with exact diagonalization. On the open chain the
 // end sites have one neighbor and the others two, which exercises the
 // coordination-number factors of INSERTKINK/DELETEKINK: before the DELETEKINK
 // fix the kinetic energy here was -1.620 instead of -1.548, about 20
@@ -21,7 +21,7 @@
 // of ALPSim/ALPS#295); the exact grand-canonical averages below come from a
 // full diagonalization of the 256 states.
 
-#include "../worm.hpp"
+#include "../worm.dispatch.hpp"
 
 #include <alps/mc/api.hpp>
 #include <alps/mc/stop_callback.hpp>
@@ -44,25 +44,34 @@ struct args {
     std::vector<char*> pointers;
 };
 
+// Runs pimc_worm_alps on the parameters and returns its results.
+alps::accumulators::result_set run(alps::params const& parameters) {
+    alps::accumulators::result_set results;
+    pimc_worm::with_zc(parameters, [&](auto zc) {
+        worm<decltype(zc)::value> sim(parameters);
+        sim.initialize();
+        sim.run(alps::stop_callback(size_t(parameters["runtimelimit"])));
+        ASSERT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
+        sim.test_conf();
+        results = alps::collect_results(sim);
+    });
+    return results;
+}
+
 } // namespace
 
 TEST(OpenChain, SoftCoreBosonsAgreeWithExactDiagonalization) {
     args a({"pimc_worm_open_chain_test",
-            "--model=BoseHubbard", "--Lx=4", "--Ly=1", "--Lz=1", "--pbcx=0", "--pbcy=0", "--pbcz=0",
+            "--model=BoseHubbard", "--LATTICE=open chain lattice", "--L=4",
             "--t_hop=0.3", "--U_on=1.0", "--V_nn=0.0", "--mu=0.5", "--nmax=3", "--beta=2.0",
             "--thermalization=100000", "--sweeps=3000000", "--runtimelimit=600", "--seed=2026",
             "--Ntest=1000000", "--Nsave=1000000000000"});  // no checkpoint files
     alps::params parameters(a.argc(), a.argv());
-    worm<LATTICE::zcmax>::define_parameters(parameters);
+    pimc_worm::define_parameters(parameters);
     ASSERT_FALSE(parameters.has_missing());
 
-    worm<LATTICE::zcmax> sim(parameters);
-    sim.initialize();
-    sim.run(alps::stop_callback(size_t(parameters["runtimelimit"])));
-    ASSERT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
-    sim.test_conf();
-
-    const auto results = alps::collect_results(sim);
+    const auto results = run(parameters);
+    if (HasFatalFailure()) return;
     const struct { const char* name; double exact; } expected[] = {
         {"Kinetic_Energy",      -1.548107},
         {"Potential_Energy",    -0.792633},
@@ -90,20 +99,16 @@ TEST(OpenChain, SoftCoreBosonsAgreeWithExactDiagonalization) {
 // from a full diagonalization of the 81 states.
 TEST(PeriodicChain, DensityMatrixAgreesWithExactDiagonalization) {
     args a({"pimc_worm_open_chain_test",
-            "--model=BoseHubbard", "--Lx=4", "--Ly=1", "--Lz=1", "--pbcx=1", "--pbcy=0", "--pbcz=0",
+            "--model=BoseHubbard", "--LATTICE=chain lattice", "--L=4",
             "--t_hop=0.5", "--U_on=1.0", "--V_nn=0.0", "--mu=1.0", "--nmax=2", "--beta=2.0",
             "--thermalization=100000", "--sweeps=2000000", "--Nmeasure2=20", "--runtimelimit=600",
             "--seed=2027", "--Ntest=1000000", "--Nsave=1000000000000"});  // no checkpoint files
     alps::params parameters(a.argc(), a.argv());
-    worm<LATTICE::zcmax>::define_parameters(parameters);
+    pimc_worm::define_parameters(parameters);
     ASSERT_FALSE(parameters.has_missing());
 
-    worm<LATTICE::zcmax> sim(parameters);
-    sim.initialize();
-    sim.run(alps::stop_callback(size_t(parameters["runtimelimit"])));
-    ASSERT_GE(sim.fraction_completed(), 1.) << "the run stopped on its time limit";
-
-    const auto results = alps::collect_results(sim);
+    const auto results = run(parameters);
+    if (HasFatalFailure()) return;
     const auto mean = results["Density_Matrix"].mean<std::vector<double>>();
     const auto error = results["Density_Matrix"].error<std::vector<double>>();
     ASSERT_EQ(mean.size(), 4u);

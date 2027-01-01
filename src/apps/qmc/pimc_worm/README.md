@@ -17,7 +17,9 @@ of that repository are the `.cpp`, `.ipp` and `.hpp` files here; `parameter_file
 `tools/` and `docs/reset_statistics_on_restore.md` are copied unchanged, and
 `test/` holds that repository's `test_mpi/` cases (parameter files and
 exact-diagonalization references) without their build scripts; their
-`compare.py` scripts are replaced by `test/ed_test.cpp`.
+`compare.py` scripts are replaced by `test/ed_test.cpp`, and their parameter
+files name the lattice as ALPS does (`LATTICE`, `L`, `W`, `H`) in place of
+`Lx`, `Ly`, `Lz` and `pbcx`, `pbcy`, `pbcz`.
 
 The upstream repository is licensed under the GPL-3.0. Its copyright holders,
 Jonas Greitemann, Nicolas Sadoune and Lode Pollet, relicense the code here
@@ -362,9 +364,10 @@ hand-written lattices: the same bonds, the same winding increment of every
 hop, neighbor tables that agree from both ends of a bond, and the same
 relative numbering. `test/input_test.cpp` checks the pyalps input and the
 ALPS parameter names, `test/random_streams_test.cpp` the random streams of
-the MPI ranks. `test/open_chain_test.cpp` runs a soft-core
-Bose-Hubbard chain with open boundaries for about 20 s and compares its
-energies and particle number with exact diagonalization; sites with fewer
+the MPI ranks. `test/open_chain_test.cpp` runs `pimc_worm_alps` on a
+soft-core Bose-Hubbard chain with open boundaries (`open chain lattice`) for
+about 20 s and compares its energies and particle number with exact
+diagonalization; sites with fewer
 neighbors are where the `DELETEKINK` fix matters. `test/graph_test.cpp` runs
 `pimc_worm_alps` on a four-site `GRAPH` against exact diagonalization, once
 with one coupling for all bonds and once with couplings by bond and site
@@ -379,9 +382,11 @@ ctest -R pimc_worm
 ```
 
 Each directory in `test/` holds inputs (`parameter_files/`) and their exact
-diagonalization (`ED_*/`). `test/ed_test.cpp` runs each input and compares
-the energies and a few entries of `Density_Matrix` and `DensDens_CorrFun`
-with the exact values. One input takes up to a quarter of an hour, all of
+diagonalization (`ED_*/`). The inputs name their lattice as ALPS does
+(`LATTICE`, `L`, `W`, `H`), and `test/ed_test.cpp` runs each with
+`pimc_worm_alps` and compares the energies and a few entries of
+`Density_Matrix` and `DensDens_CorrFun` (the whole row of site 0 on the
+honeycomb lattice) with the exact values. One input takes up to a quarter of an hour, all of
 them about an hour, so these tests are built only with
 `PIMC_WORM_ED_TESTS=ON` and carry the label `extensive`:
 
